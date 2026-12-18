@@ -432,6 +432,10 @@ body.cgs-page {
   object-fit: cover;
 }
 
+.cgs-photo-contain {
+  object-fit: contain;
+}
+
 .cgs-js img.cgs-photo[loading='lazy'],
 .cgs-js img[data-src] {
   opacity: 0;
@@ -637,7 +641,7 @@ body.cgs-page {
 
 .cgs-product-media {
   aspect-ratio: 4 / 5;
-  background: var(--cgs-surface);
+  background: #ffffff;
   overflow: hidden;
   border-bottom: 1px solid var(--cgs-border);
 }

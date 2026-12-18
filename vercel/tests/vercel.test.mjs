@@ -315,7 +315,7 @@ test('buildSite enforces AGENTS.md image priority rules and copies optional asse
         '<div class="cgs-hero-frame"><img class="cgs-photo" src="/assets/images/hero.webp" alt="Hero" width="1000" height="1000" loading="lazy"></div>',
       )
       .replace(
-        /<div class="cgs-product-media">\s*<div class="cgs-placeholder"[\s\S]*?<\/div>\s*<\/div>/,
+        /<div class="cgs-product-media">[\s\S]*?<\/div>/,
         '<div class="cgs-product-media"><img class="cgs-photo" src="/assets/images/bra.webp" alt="Bra" width="800" height="1000" fetchpriority="high"></div>',
       );
     fs.writeFileSync(srcHtml, withImages, 'utf8');
