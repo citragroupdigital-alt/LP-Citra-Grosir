@@ -213,6 +213,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
           faqH2: document.querySelector('#cgs-faq-title')?.textContent.trim(),
           eyebrows: document.querySelectorAll('.cgs-eyebrow').length,
           faqCta: document.querySelectorAll('.cgs-faq-cta, [data-cgs-cta="faq"]').length,
+          moqCard: document.querySelectorAll('.cgs-moq-card').length,
           brandColor: getComputedStyle(document.querySelector('.cgs-brand-text strong')).color,
           h1Color: getComputedStyle(document.querySelector('#cgs-hero-title')).color,
           sectionH2Colors: [
@@ -239,6 +240,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.faqH2, 'Informasi Penting sebelum Mulai Kulakan');
       assert.equal(view.eyebrows, 0, `All 9 eyebrow texts must stay removed at ${width}px`);
       assert.equal(view.faqCta, 0, `FAQ CTA button must stay removed at ${width}px`);
+      assert.equal(view.moqCard, 0, `Hero MOQ badge must stay removed at ${width}px`);
       assert.equal(view.brandColor, 'rgb(191, 30, 46)', `Brand text must be Citra Red at ${width}px`);
       assert.equal(view.h1Color, 'rgb(191, 30, 46)', `Hero H1 must be Citra Red at ${width}px`);
       assert.equal(view.sectionH2Colors.every((c) => c === 'rgb(191, 30, 46)'), true, `All 7 section H2 headings must be Citra Red at ${width}px`);
