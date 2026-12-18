@@ -1,0 +1,257 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { buildSite } from '../scripts/build.mjs';
+
+const NETLIFY_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CHROME_PATH = process.env.CGS_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function serveDist(distDir) {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/' || url.pathname === '/supplier-pakaian-dalam' || url.pathname === '/supplier-pakaian-dalam/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      fs.createReadStream(path.join(distDir, 'index.html')).pipe(res);
+      return;
+    }
+    if (url.pathname.startsWith('/assets/')) {
+      const rel = url.pathname.slice('/assets/'.length).replace(/\.\./g, '');
+      const full = path.join(distDir, 'assets', rel);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+        const ext = path.extname(full).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+        fs.createReadStream(full).pipe(res);
+        return;
+      }
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ code: 'not_found' }));
+  });
+  return server;
+}
+
+async function launchChrome() {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-netlify-chrome-'));
+  const proc = spawn(
+    CHROME_PATH,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${userDataDir}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+
+  let wsUrl = '';
+  await new Promise((resolve, reject) => {
+    const stderr = [];
+    const timer = setTimeout(() => reject(new Error('Chrome launch timeout: ' + stderr.join(''))), 15000);
+    proc.stderr.on('data', (chunk) => {
+      const text = chunk.toString('utf8');
+      stderr.push(text);
+      const match = text.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) {
+        wsUrl = match[1];
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    proc.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Chrome exited (${code}): ${stderr.join('')}`));
+    });
+  });
+
+  const baseHttp = wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '');
+  const pages = await (await fetch(`${baseHttp}/json/list`)).json();
+  const target = pages.find((t) => t.type === 'page');
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+
+  let seq = 0;
+  const pending = new Map();
+  const listeners = new Map();
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else resolve(msg.result);
+    } else if (msg.method && listeners.has(msg.method)) {
+      for (const fn of listeners.get(msg.method)) fn(msg.params);
+    }
+  });
+
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const on = (method, fn) => {
+    if (!listeners.has(method)) listeners.set(method, new Set());
+    listeners.get(method).add(fn);
+    return () => listeners.get(method)?.delete(fn);
+  };
+  const evalJs = async (expression) => {
+    const res = await send('Runtime.evaluate', {
+      expression: `(async () => { ${expression} })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+    }
+    return res.result?.value;
+  };
+  const goto = async (url) => {
+    const loaded = new Promise((resolve) => {
+      const off = on('Page.loadEventFired', () => { off(); resolve(); });
+    });
+    await send('Page.navigate', { url });
+    await loaded;
+    await sleep(150);
+  };
+  const setViewport = async (width, height = 900) => {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: width <= 768,
+    });
+    await sleep(80);
+  };
+  const close = async () => {
+    try { ws.close(); } catch (_) {}
+    try { proc.kill('SIGKILL'); } catch (_) {}
+    await sleep(200);
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (_) {}
+  };
+
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Log.enable');
+  return { send, on, evalJs, goto, setViewport, close };
+}
+
+test('built Netlify site renders cleanly on desktop & mobile, shows standalone consent banner, and falls back to official WA CS without backend', { skip: !fs.existsSync(CHROME_PATH) }, async () => {
+  const { outDir } = await buildSite({ env: { URL: 'https://citra-grosir-lp.netlify.app' } });
+  const server = serveDist(outDir);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const chrome = await launchChrome();
+
+  const unexpectedErrors = [];
+  let allowHandoff404 = false;
+  chrome.on('Runtime.exceptionThrown', (p) => unexpectedErrors.push(p.exceptionDetails?.text || 'Uncaught exception'));
+  chrome.on('Log.entryAdded', (p) => {
+    if (p.entry?.level !== 'error') return;
+    if (allowHandoff404 && String(p.entry?.url || '').includes('/wp-json/citra-handoff/v1/handoff')) return;
+    unexpectedErrors.push(`${p.entry?.url || 'unknown'}: ${p.entry?.text}`);
+  });
+
+  try {
+    const viewports = {};
+    for (const width of [1440, 390]) {
+      await chrome.setViewport(width, 900);
+      await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
+      const view = await chrome.evalJs(`
+        await document.fonts.ready;
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          poppinsLoaded: Array.from(document.fonts).some(f => f.family.replace(/['"]/g, '') === 'Poppins' && f.status === 'loaded'),
+          logoOk: Boolean(document.querySelector('.cgs-logo')?.complete && document.querySelector('.cgs-logo')?.naturalWidth === 150),
+          placeholders: document.querySelectorAll('.cgs-placeholder').length,
+          bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
+          heroH1: document.querySelector('h1')?.textContent.trim(),
+          productsH2: document.querySelector('#cgs-products-title')?.innerText.replace(/\\s+/g, ' ').trim(),
+          faqH2: document.querySelector('#cgs-faq-title')?.textContent.trim(),
+          eyebrows: document.querySelectorAll('.cgs-eyebrow').length,
+          faqCta: document.querySelectorAll('.cgs-faq-cta, [data-cgs-cta="faq"]').length,
+          brandColor: getComputedStyle(document.querySelector('.cgs-brand-text strong')).color,
+          h1Color: getComputedStyle(document.querySelector('#cgs-hero-title')).color,
+          sectionH2Colors: [
+            '#cgs-usp-title', '#cgs-products-title', '#cgs-about-title', '#cgs-order-title',
+            '#cgs-testimonials-title', '#cgs-proofs-title', '#cgs-faq-title',
+          ].map((sel) => getComputedStyle(document.querySelector(sel)).color),
+          finalH2Color: getComputedStyle(document.querySelector('#cgs-final-title')).color,
+          h1Size: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize),
+          h2Size: parseFloat(getComputedStyle(document.querySelector('main h2')).fontSize),
+          introSize: parseFloat(getComputedStyle(document.querySelector('.cgs-intro')).fontSize),
+          btnSize: parseFloat(getComputedStyle(document.querySelector('[data-section="hero"] .cgs-button')).fontSize),
+        };
+      `);
+      assert.equal(view.overflow, false, `Horizontal overflow at ${width}px`);
+      assert.equal(view.poppinsLoaded, true, `Poppins must load at ${width}px`);
+      assert.equal(view.logoOk, true, `Logo must load at ${width}px`);
+      assert.equal(view.placeholders, 8, `Hero + About + 6 Categories placeholders expected at ${width}px`);
+      assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
+      assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
+      assert.equal(view.productsH2, 'Pilihan Produk untuk Kebutuhan Toko Anda');
+      assert.equal(view.faqH2, 'Informasi Penting sebelum Mulai Kulakan');
+      assert.equal(view.eyebrows, 0, `All 9 eyebrow texts must stay removed at ${width}px`);
+      assert.equal(view.faqCta, 0, `FAQ CTA button must stay removed at ${width}px`);
+      assert.equal(view.brandColor, 'rgb(191, 30, 46)', `Brand text must be Citra Red at ${width}px`);
+      assert.equal(view.h1Color, 'rgb(191, 30, 46)', `Hero H1 must be Citra Red at ${width}px`);
+      assert.equal(view.sectionH2Colors.every((c) => c === 'rgb(191, 30, 46)'), true, `All 7 section H2 headings must be Citra Red at ${width}px`);
+      assert.equal(view.finalH2Color, 'rgb(255, 255, 255)', `Final CTA H2 on red background must stay white at ${width}px`);
+      viewports[width] = view;
+    }
+
+    assert.equal(viewports[390].introSize, viewports[1440].introSize - 2, 'Mobile intro font size must be 2px smaller than desktop');
+    assert.equal(viewports[390].btnSize, viewports[1440].btnSize - 2, 'Mobile button font size must be 2px smaller than desktop');
+    assert.equal(viewports[390].h2Size, 24, 'Mobile h2 font size must include -2px reduction');
+
+    // Verify graceful WA fallback navigation when /handoff endpoint is not yet active
+    allowHandoff404 = true;
+    await chrome.send('Fetch.enable', { patterns: [{ urlPattern: 'https://wa.me/*' }] });
+    let navigatedUrl = '';
+    const waRequested = new Promise((resolve) => {
+      const off = chrome.on('Fetch.requestPaused', async (params) => {
+        navigatedUrl = params.request.url;
+        await chrome.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' }).catch(() => {});
+        off();
+        resolve();
+      });
+    });
+
+    await chrome.evalJs(`document.querySelector('[data-cgs-cta="header"]').click();`);
+    await Promise.race([
+      waRequested,
+      sleep(4500).then(() => { throw new Error('Timed out waiting for WhatsApp fallback navigation'); }),
+    ]);
+
+    assert.match(navigatedUrl, /^https:\/\/wa\.me\/6281232342785\?text=/);
+    assert.equal(navigatedUrl.includes('CG-GA'), false, 'Fallback WA URL must not contain a CG-GA reference code');
+    assert.equal(navigatedUrl.includes('reference'), false, 'Fallback WA URL must strip {reference} placeholder');
+    assert.deepEqual(unexpectedErrors, [], 'Unexpected console errors: ' + unexpectedErrors.join('; '));
+  } finally {
+    await chrome.close();
+    server.close();
+  }
+});

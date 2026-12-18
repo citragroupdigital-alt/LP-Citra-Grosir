@@ -1,0 +1,18 @@
+# Portable local runtimes & dependencies (do NOT push)
+tools/
+node_modules/
+
+# Build outputs & local QA screenshots
+netlify/dist/
+artifacts/
+
+# Platform local link state & secrets
+.netlify/
+.vercel/
+.env
+.env.*
+*.local
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
