@@ -311,7 +311,7 @@ test('buildSite enforces AGENTS.md image priority rules and copies optional asse
     // Intentionally inject misconfigured attributes to verify build-time enforcement
     const withImages = baseHtml
       .replace(
-        /<div class="cgs-hero-frame">[\s\S]*?<\/div>\s*<\/div>/,
+        /<div class="cgs-hero-frame">[\s\S]*?<\/div>/,
         '<div class="cgs-hero-frame"><img class="cgs-photo" src="/assets/images/hero.webp" alt="Hero" width="1000" height="1000" loading="lazy"></div>',
       )
       .replace(

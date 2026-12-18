@@ -186,6 +186,16 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
           overflow: document.documentElement.scrollWidth > window.innerWidth,
           poppinsLoaded: Array.from(document.fonts).some(f => f.family.replace(/['"]/g, '') === 'Poppins' && f.status === 'loaded'),
           logoOk: Boolean(document.querySelector('.cgs-logo')?.complete && document.querySelector('.cgs-logo')?.naturalWidth === 150),
+          heroImgOk: (() => {
+            const img = document.querySelector('.cgs-hero-frame img.cgs-photo');
+            return Boolean(
+              img &&
+              img.complete &&
+              img.naturalWidth > 0 &&
+              img.getAttribute('fetchpriority') === 'high' &&
+              img.getAttribute('loading') !== 'lazy'
+            );
+          })(),
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
@@ -209,7 +219,8 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.overflow, false, `Horizontal overflow at ${width}px`);
       assert.equal(view.poppinsLoaded, true, `Poppins must load at ${width}px`);
       assert.equal(view.logoOk, true, `Logo must load at ${width}px`);
-      assert.equal(view.placeholders, 8, `Hero + About + 6 Categories placeholders expected at ${width}px`);
+      assert.equal(view.heroImgOk, true, `Hero WebP image must load eagerly with fetchpriority=high at ${width}px`);
+      assert.equal(view.placeholders, 7, `About + 6 Categories placeholders expected at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
       assert.equal(view.productsH2, 'Pilihan Produk untuk Kebutuhan Toko Anda');
