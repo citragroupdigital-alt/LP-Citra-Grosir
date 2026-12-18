@@ -14,20 +14,24 @@ import { createReconcileHandler } from '../api/reconcile.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
-function createMockBlobStore() {
+function createMockBlobStore(delays = {}) {
   const map = new Map();
   let etagSeq = 0;
+  const wait = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
   return {
     async get(key) {
+      await wait(delays.getMs || 0);
       const entry = map.get(key);
       return entry ? structuredClone(entry.data) : null;
     },
     async getWithMetadata(key) {
+      await wait(delays.getMs || 0);
       const entry = map.get(key);
       return entry ? { data: structuredClone(entry.data), etag: entry.etag } : null;
     },
     async setJSON(key, value, opts = {}) {
+      await wait(delays.putMs || 0);
       const current = map.get(key);
       if (opts.onlyIfNew && current) {
         return { modified: false };
@@ -235,3 +239,60 @@ test('end-to-end Vercel Functions /handoff -> /handoffs -> /reconcile match Code
   assert.equal(attr.tracking, 'Terlacak');
   assert.equal(attr.match.gclid, 'EAIaIQobChMI_test_click_1');
 });
+
+test('POST /handoff responds well below landing.js 2500ms timeout under cross-region Blob RTT', async () => {
+  const store = createMockBlobStore({ getMs: 220, putMs: 620 });
+  const bgTasks = [];
+  const handoff = createHandoffHandler({
+    getStore: () => store,
+    now: () => 1797580000,
+    env: TEST_ENV,
+    waitUntil: (promise) => bgTasks.push(promise),
+  });
+  const handoffs = createHandoffsHandler({
+    getStore: () => store,
+    now: () => 1797580000,
+    env: TEST_ENV,
+  });
+
+  const t0 = performance.now();
+  const res = await handoff(
+    new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+      method: 'POST',
+      headers: {
+        origin: 'https://lp-citra-grosir.vercel.app',
+        'x-real-ip': '203.0.113.77',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        request_id: '77777777-7777-4777-8777-777777777777',
+        token: 'f'.repeat(64),
+        cta_context: 'final_cta',
+        landing_path: '/supplier-pakaian-dalam/',
+        consent: { storage: true, advertising: true, version: 'draft-1' },
+        click: { gclid: 'EAIaIQobChMI_fast_click', gbraid: '', wbraid: '' },
+      }),
+    }),
+  );
+  const elapsedMs = performance.now() - t0;
+
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.reference_code, 'CG-GA260001');
+  assert.match(decodeURIComponent(body.wa_url), /Kode Referensi: CG-GA260001/);
+  assert.ok(elapsedMs < 1500, `Expected POST /handoff < 1500ms (landing.js aborts at 2500ms), got ${Math.round(elapsedMs)}ms`);
+
+  await Promise.all(bgTasks);
+
+  const syncRes = await handoffs(
+    new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoffs?after_change_id=0&limit=10', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${TEST_ENV.CGS_SYNC_SECRET}` },
+    }),
+  );
+  const syncBody = await syncRes.json();
+  assert.equal(syncBody.data.length, 1);
+  assert.equal(syncBody.data[0].reference_code, 'CG-GA260001');
+  assert.equal(syncBody.data[0].gclid, 'EAIaIQobChMI_fast_click');
+});
+

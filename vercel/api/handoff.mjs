@@ -7,10 +7,17 @@ import {
   validateHandoffPayload,
 } from '../lib/domain.mjs';
 import {
-  checkRateLimit,
   defaultBlobStore,
   storeHandoff,
 } from '../lib/store.mjs';
+
+const SYMBOL_FOR_REQ_CONTEXT = Symbol.for('@vercel/request-context');
+
+function resolveWaitUntil(explicitWaitUntil) {
+  if (typeof explicitWaitUntil === 'function') return explicitWaitUntil;
+  const ctxWaitUntil = globalThis[SYMBOL_FOR_REQ_CONTEXT]?.get?.()?.waitUntil;
+  return typeof ctxWaitUntil === 'function' ? ctxWaitUntil : null;
+}
 
 /**
  * Factory for POST /wp-json/citra-handoff/v1/handoff handler (testable seam).
@@ -58,25 +65,36 @@ export function createHandoffHandler(deps = {}) {
     }
 
     const nowSec = now();
+    const waitUntilFn = resolveWaitUntil(deps.waitUntil);
+    const defer = waitUntilFn
+      ? (promise) => {
+          waitUntilFn(
+            promise.catch((err) => {
+              console.error('[cgs:handoff:bg] persist failed:', err?.code || err?.name || 'error');
+            }),
+          );
+          return Promise.resolve();
+        }
+      : undefined;
+
     try {
       const store = getStore(env);
-      const allowed = await checkRateLimit(store, {
-        scope: 'public',
-        ip: clientIp(request),
-        limit: 30,
+      const record = await storeHandoff(store, validated, {
         nowSec,
         salt,
+        ip: clientIp(request),
+        publicLimit: 30,
+        defer,
       });
-      if (!allowed) {
-        return jsonResponse(429, { code: 'cgs_rate', message: 'Coba lagi nanti.' });
-      }
-      const record = await storeHandoff(store, validated, { nowSec, salt });
       return jsonResponse(200, {
         reference_code: record.reference_code,
         expires_at: record.expires_at,
         wa_url: buildWaUrl(record.reference_code, env.CGS_WA_MESSAGE),
       });
     } catch (err) {
+      if (err?.code === 'rate_limited') {
+        return jsonResponse(429, { code: 'cgs_rate', message: 'Coba lagi nanti.' });
+      }
       console.error('[cgs:handoff] storage unavailable:', err?.code || err?.name || 'error');
       return jsonResponse(503, { code: 'cgs_unavailable', message: 'Gunakan WhatsApp tanpa kode.' });
     }
