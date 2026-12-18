@@ -202,6 +202,10 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
               (img) => img.getAttribute('loading') === 'lazy' && img.getAttribute('fetchpriority') !== 'high'
             );
           })(),
+          aboutImgLazyOk: (() => {
+            const img = document.querySelector('.cgs-about-media img.cgs-photo');
+            return Boolean(img && img.getAttribute('loading') === 'lazy' && img.getAttribute('fetchpriority') !== 'high');
+          })(),
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
@@ -227,7 +231,8 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.logoOk, true, `Logo must load at ${width}px`);
       assert.equal(view.heroImgOk, true, `Hero WebP image must load eagerly with fetchpriority=high at ${width}px`);
       assert.equal(view.productImgsLazyOk, true, `All 6 product WebP images must carry loading=lazy without fetchpriority=high at ${width}px`);
-      assert.equal(view.placeholders, 1, `Only About placeholder expected after Hero + 6 Products added at ${width}px`);
+      assert.equal(view.aboutImgLazyOk, true, `About warehouse WebP image must carry loading=lazy without fetchpriority=high at ${width}px`);
+      assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
       assert.equal(view.productsH2, 'Pilihan Produk untuk Kebutuhan Toko Anda');
