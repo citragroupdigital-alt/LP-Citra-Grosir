@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/supplier-pakaian-dalam", "destination": "/index.html" },
+    { "source": "/supplier-pakaian-dalam/", "destination": "/index.html" },
+    { "source": "/wp-json/citra-handoff/v1/handoff", "destination": "/api/handoff" },
+    { "source": "/wp-json/citra-handoff/v1/handoffs", "destination": "/api/handoffs" },
+    { "source": "/wp-json/citra-handoff/v1/reconcile", "destination": "/api/reconcile" }
+  ],
+  "headers": [
+    {
+      "source": "/wp-json/citra-handoff/v1/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
+        { "key": "Pragma", "value": "no-cache" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store, max-age=0" },
+        { "key": "Pragma", "value": "no-cache" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    }
+  ],
+  "functions": {
+    "api/**": {
+      "excludeFiles": "{dist,tests,scripts}/**"
+    }
+  }
+}
