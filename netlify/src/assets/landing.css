@@ -432,6 +432,41 @@ body.cgs-page {
   object-fit: cover;
 }
 
+.cgs-js img.cgs-photo[loading='lazy'],
+.cgs-js img[data-src] {
+  opacity: 0;
+}
+
+.cgs-js img.cgs-photo[loading='lazy'][data-cgs-loaded='true'],
+.cgs-js img[data-src][data-cgs-loaded='true'] {
+  opacity: 1;
+}
+
+.cgs-media-loading {
+  background: linear-gradient(110deg, #f4f4f6 25%, #ececef 45%, #f4f4f6 65%);
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cgs-js img.cgs-photo[loading='lazy'],
+  .cgs-js img[data-src] {
+    transition: opacity 260ms ease;
+  }
+
+  .cgs-media-loading {
+    animation: cgs-shimmer 1.3s ease-in-out infinite;
+  }
+
+  @keyframes cgs-shimmer {
+    0% {
+      background-position: 100% 0;
+    }
+    100% {
+      background-position: -100% 0;
+    }
+  }
+}
+
 .cgs-placeholder {
   width: 100%;
   height: 100%;

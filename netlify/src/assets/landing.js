@@ -7,6 +7,7 @@
   const cfg = window.CGS;
   const root = document.querySelector('.cgs-root');
   if (!cfg || !root) return;
+  root.classList.add('cgs-js');
 
   const banner = root.querySelector('[data-cgs-banner]');
   const consentDialog = root.querySelector('[data-cgs-consent-dialog]');
@@ -526,4 +527,68 @@
   }
 
   root.querySelectorAll('[data-cgs-carousel]').forEach(initCarousel);
+
+  // Progressive Lazy-Load Reveal & Deferred Image Observer (below-the-fold only; Hero LCP stays eager)
+  function initLazyImages() {
+    const lazyImgs = Array.from(root.querySelectorAll('img.cgs-photo[loading="lazy"], img[data-src]'));
+    if (!lazyImgs.length) return;
+
+    const markLoaded = img => {
+      img.dataset.cgsLoaded = 'true';
+      const frame = img.closest('.cgs-product-media, .cgs-about-media, .cgs-proof-preview');
+      if (frame) frame.classList.remove('cgs-media-loading');
+    };
+
+    const hydrate = img => {
+      if (img.dataset.srcset) {
+        img.srcset = img.dataset.srcset;
+        img.removeAttribute('data-srcset');
+      }
+      if (img.dataset.src) {
+        img.src = img.dataset.src;
+        img.removeAttribute('data-src');
+      }
+      if (img.complete && img.naturalWidth > 0) {
+        markLoaded(img);
+      }
+    };
+
+    const deferred = [];
+    lazyImgs.forEach(img => {
+      if (img.complete && img.naturalWidth > 0 && !img.dataset.src) {
+        markLoaded(img);
+        return;
+      }
+      const frame = img.closest('.cgs-product-media, .cgs-about-media, .cgs-proof-preview');
+      if (frame) frame.classList.add('cgs-media-loading');
+
+      const onDone = () => {
+        if (typeof img.decode === 'function' && img.naturalWidth > 0) {
+          img.decode().catch(() => {}).finally(() => markLoaded(img));
+        } else {
+          markLoaded(img);
+        }
+      };
+      img.addEventListener('load', onDone, { once: true });
+      img.addEventListener('error', () => markLoaded(img), { once: true });
+
+      if (img.dataset.src || img.dataset.srcset) deferred.push(img);
+    });
+
+    if (!deferred.length) return;
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          io.unobserve(entry.target);
+          hydrate(entry.target);
+        });
+      }, { rootMargin: '250px 0px' });
+      deferred.forEach(img => io.observe(img));
+    } else {
+      deferred.forEach(hydrate);
+    }
+  }
+
+  initLazyImages();
 })();

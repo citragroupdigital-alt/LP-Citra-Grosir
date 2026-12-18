@@ -13,6 +13,36 @@ const PUBLIC_ASSETS = [
   'fonts',
 ];
 
+const OPTIONAL_ASSET_DIRS = ['images'];
+
+function normalizeImgTag(tag, { isHero }) {
+  let out = tag
+    .replace(/\s+loading=(?:"[^"]*"|'[^']*')/gi, '')
+    .replace(/\s+fetchpriority=(?:"[^"]*"|'[^']*')/gi, '')
+    .replace(/\s+decoding=(?:"[^"]*"|'[^']*')/gi, '');
+  const attrs = isHero
+    ? ' decoding="async" fetchpriority="high"'
+    : ' loading="lazy" decoding="async"';
+  return out.replace(/\s*\/?>$/, (end) => `${attrs}${end}`);
+}
+
+/**
+ * Enforce AGENTS.md Section 4 image loading priorities at build time:
+ * - Hero LCP image: fetchpriority="high", never loading="lazy"
+ * - Below-the-fold images (products, about, proofs): loading="lazy", never fetchpriority="high"
+ */
+function enforceImageLoadingPolicy(html) {
+  let out = html.replace(
+    /(<div class="cgs-hero-frame">[\s\S]*?<\/div>)/g,
+    (block) => block.replace(/<img\b[^>]*>/gi, (img) => normalizeImgTag(img, { isHero: true })),
+  );
+  out = out.replace(
+    /(<div class="(?:cgs-product-media|cgs-about-media|cgs-proof-preview)">[\s\S]*?<\/div>)/g,
+    (block) => block.replace(/<img\b[^>]*>/gi, (img) => normalizeImgTag(img, { isHero: false })),
+  );
+  return out;
+}
+
 function resolveRobots(value) {
   const raw = String(value || 'noindex').trim().toLowerCase();
   if (raw === 'index' || raw.startsWith('index,')) {
@@ -84,6 +114,8 @@ function transformHtml(html, { origin, robots, consentMode }) {
     );
   }
 
+  out = enforceImageLoadingPolicy(out);
+
   return out;
 }
 
@@ -139,6 +171,13 @@ export async function buildSite(options = {}) {
       throw new Error(`Missing required public asset: ${src}`);
     }
     fs.cpSync(src, dest, { recursive: true });
+  }
+
+  for (const dirName of OPTIONAL_ASSET_DIRS) {
+    const src = path.join(assetsSourceDir, dirName);
+    if (fs.existsSync(src)) {
+      fs.cpSync(src, path.join(outDir, 'assets', dirName), { recursive: true });
+    }
   }
 
   return { outDir, origin, robots, consentMode };

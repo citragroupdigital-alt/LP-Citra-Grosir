@@ -296,3 +296,45 @@ test('POST /handoff responds well below landing.js 2500ms timeout under cross-re
   assert.equal(syncBody.data[0].gclid, 'EAIaIQobChMI_fast_click');
 });
 
+test('buildSite enforces AGENTS.md image priority rules and copies optional assets/images/', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-lazy-'));
+  try {
+    const srcHtml = path.join(tmpRoot, 'index.html');
+    const srcAssets = path.join(tmpRoot, 'assets');
+    const outDir = path.join(tmpRoot, 'dist');
+
+    fs.cpSync(path.join(REPO_ROOT, 'netlify/src/assets'), srcAssets, { recursive: true });
+    fs.mkdirSync(path.join(srcAssets, 'images'), { recursive: true });
+    fs.writeFileSync(path.join(srcAssets, 'images/hero.webp'), 'stub-webp');
+
+    const baseHtml = fs.readFileSync(path.join(REPO_ROOT, 'netlify/src/index.html'), 'utf8');
+    // Intentionally inject misconfigured attributes to verify build-time enforcement
+    const withImages = baseHtml
+      .replace(
+        /<div class="cgs-hero-frame">[\s\S]*?<\/div>\s*<\/div>/,
+        '<div class="cgs-hero-frame"><img class="cgs-photo" src="/assets/images/hero.webp" alt="Hero" width="1000" height="1000" loading="lazy"></div>',
+      )
+      .replace(
+        /<div class="cgs-product-media">\s*<div class="cgs-placeholder"[\s\S]*?<\/div>\s*<\/div>/,
+        '<div class="cgs-product-media"><img class="cgs-photo" src="/assets/images/bra.webp" alt="Bra" width="800" height="1000" fetchpriority="high"></div>',
+      );
+    fs.writeFileSync(srcHtml, withImages, 'utf8');
+
+    await buildSite({ srcHtmlPath: srcHtml, assetsSourceDir: srcAssets, outDir });
+    const builtHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+
+    // Hero LCP image must be eager with fetchpriority="high" (never loading="lazy")
+    assert.match(builtHtml, /<div class="cgs-hero-frame"><img class="cgs-photo" src="\/assets\/images\/hero\.webp" alt="Hero" width="1000" height="1000" decoding="async" fetchpriority="high"><\/div>/);
+    assert.doesNotMatch(builtHtml, /hero\.webp[^>]*loading="lazy"/);
+
+    // Below-the-fold product image must have loading="lazy" (never fetchpriority="high")
+    assert.match(builtHtml, /<div class="cgs-product-media"><img class="cgs-photo" src="\/assets\/images\/bra\.webp" alt="Bra" width="800" height="1000" loading="lazy" decoding="async"><\/div>/);
+    assert.doesNotMatch(builtHtml, /bra\.webp[^>]*fetchpriority="high"/);
+
+    // Optional assets/images directory copied into dist
+    assert.equal(fs.existsSync(path.join(outDir, 'assets/images/hero.webp')), true);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
