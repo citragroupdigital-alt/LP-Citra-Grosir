@@ -22,7 +22,7 @@ test('buildSite generates static HTML, copies assets, rewrites canonical to Netl
     assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
     assert.match(html, /<link rel="canonical" href="https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\/">/);
     assert.match(html, /<meta property="og:url" content="https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\/">/);
-    assert.match(html, /<meta property="og:image" content="https:\/\/citra-grosir-staging\.netlify\.app\/assets\/logo-citra\.png">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/citra-grosir-staging\.netlify\.app\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
     assert.match(html, /Kebijakan Privasi/);
     assert.match(html, /href="\/kebijakan-privasi\/"/, 'Privacy link must point to standalone /kebijakan-privasi/');
     assert.doesNotMatch(html, /https:\/\/citragrosir\.com\/kebijakan-privasi\//);
@@ -45,7 +45,9 @@ test('buildSite generates static HTML, copies assets, rewrites canonical to Netl
 
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     assert.equal(ld['@graph'][0].url, 'https://citra-grosir-staging.netlify.app/');
+    assert.equal(ld['@graph'][0].image, 'https://citra-grosir-staging.netlify.app/assets/images/gudang-stok.webp');
     assert.equal(ld['@graph'][1].url, 'https://citra-grosir-staging.netlify.app/supplier-pakaian-dalam/');
+    assert.match(ld['@graph'][1].dateModified, /^\d{4}-\d{2}-\d{2}$/);
 
     const cfg = JSON.parse(html.match(/window\.CGS=(\{[\s\S]*?\});/)[1]);
     assert.equal(cfg.consentMode, 'standalone');

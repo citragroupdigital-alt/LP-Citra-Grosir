@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   resolveBuildDate,
+  enrichJsonLdGraph,
   buildRobotsTxt,
   buildSitemapXml,
   buildLlmsTxt,
@@ -75,7 +76,7 @@ function rewriteJsonUrls(node, targetOrigin) {
   return node;
 }
 
-function transformHtml(html, { origin, robots, consentMode, includeMarkdownAlternate = false }) {
+function transformHtml(html, { origin, robots, consentMode, buildDate, includeMarkdownAlternate = false }) {
   let out = html.replace(
     /<meta name="robots" content="[^"]*">/,
     `<meta name="robots" content="${robots}">`,
@@ -96,8 +97,8 @@ function transformHtml(html, { origin, robots, consentMode, includeMarkdownAlter
   out = out.replace(
     /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,
     (_, open, jsonText, close) => {
-      const parsed = JSON.parse(jsonText);
-      const serialized = JSON.stringify(rewriteJsonUrls(parsed, origin))
+      const parsed = enrichJsonLdGraph(rewriteJsonUrls(JSON.parse(jsonText), origin), { buildDate });
+      const serialized = JSON.stringify(parsed)
         .replace(/</g, '\\u003C')
         .replace(/&/g, '\\u0026');
       return `${open}${serialized}${close}`;
@@ -178,7 +179,7 @@ export async function buildSite(options = {}) {
     : 'standalone';
 
   const sourceHtml = fs.readFileSync(srcHtmlPath, 'utf8');
-  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode, includeMarkdownAlternate: true });
+  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode, buildDate, includeMarkdownAlternate: true });
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });
@@ -186,7 +187,7 @@ export async function buildSite(options = {}) {
 
   if (fs.existsSync(srcPrivacyHtmlPath)) {
     const privacySourceHtml = fs.readFileSync(srcPrivacyHtmlPath, 'utf8');
-    const builtPrivacyHtml = transformHtml(privacySourceHtml, { origin, robots, consentMode });
+    const builtPrivacyHtml = transformHtml(privacySourceHtml, { origin, robots, consentMode, buildDate });
     fs.writeFileSync(path.join(outDir, 'kebijakan-privasi.html'), builtPrivacyHtml, 'utf8');
   }
 

@@ -91,6 +91,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
         VERCEL_PROJECT_PRODUCTION_URL: 'lp-citra-grosir.vercel.app',
         CGS_ROBOTS: 'noindex',
         CGS_CONSENT_MODE: 'standalone',
+        CGS_BUILD_DATE: '2026-12-19',
       },
     });
     assert.equal(res.origin, 'https://newcitragrosir.vercel.app');
@@ -186,6 +187,72 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
       assert.equal(llmsFullTxt.includes(qa.acceptedAnswer.text), true, `llms-full.txt must include synced FAQ answer for: ${qa.name}`);
     }
     assert.doesNotMatch(llmsFullTxt, /\bRp\.?\s*\d/i, 'llms-full.txt must never expose public Rupiah pricing');
+
+    // Task G3: OG 1200x630 banner, JSON-LD @graph freshness/connectivity, and 28/28 exact keywords
+    assert.match(html, /<meta property="og:image" content="https:\/\/newcitragrosir\.vercel\.app\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
+    assert.match(html, /<meta property="og:image:width" content="1200">/);
+    assert.match(html, /<meta property="og:image:height" content="630">/);
+    assert.match(html, /<meta property="og:image:alt" content="[^"]+">/);
+    assert.match(html, /<meta name="twitter:image" content="https:\/\/newcitragrosir\.vercel\.app\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
+
+    const ogBuf = fs.readFileSync(path.join(tmpOut, 'assets/images/og-citra-grosir-1200x630.jpg'));
+    assert.equal(ogBuf[0] === 0xff && ogBuf[1] === 0xd8, true, 'OG banner must be a valid JPEG');
+    assert.equal(ogBuf.length > 15000 && ogBuf.length < 102400, true, `OG banner must be 15..100 KB, got ${ogBuf.length} bytes`);
+    let ogW = 0;
+    let ogH = 0;
+    for (let pos = 2; pos < ogBuf.length - 9; ) {
+      if (ogBuf[pos] !== 0xff) {
+        pos += 1;
+        continue;
+      }
+      const marker = ogBuf[pos + 1];
+      if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+        ogH = ogBuf.readUInt16BE(pos + 5);
+        ogW = ogBuf.readUInt16BE(pos + 7);
+        break;
+      }
+      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+        pos += 2;
+      } else {
+        pos += 2 + ogBuf.readUInt16BE(pos + 2);
+      }
+    }
+    assert.equal(ogW, 1200, `OG banner width must be 1200px, got ${ogW}`);
+    assert.equal(ogH, 630, `OG banner height must be 630px, got ${ogH}`);
+
+    const orgNode = ld['@graph'].find((n) => Array.isArray(n['@type']) && n['@type'].includes('WholesaleStore'));
+    const webPageNode = ld['@graph'].find((n) => n['@type'] === 'WebPage');
+    assert.equal(orgNode.image, 'https://newcitragrosir.vercel.app/assets/images/gudang-stok.webp');
+    assert.equal(webPageNode.dateModified, '2026-12-19');
+    assert.equal(webPageNode.primaryImageOfPage?.url, 'https://newcitragrosir.vercel.app/assets/images/og-citra-grosir-1200x630.jpg');
+    assert.equal(
+      Array.isArray(webPageNode.hasPart) &&
+        webPageNode.hasPart.some((p) => p['@id'] === 'https://newcitragrosir.vercel.app/supplier-pakaian-dalam/#faq'),
+      true,
+      'WebPage.hasPart must reference #faq',
+    );
+    assert.equal(faqNode.isPartOf?.['@id'], 'https://newcitragrosir.vercel.app/supplier-pakaian-dalam/#webpage');
+    assert.doesNotMatch(JSON.stringify(ld), /"Review"|"AggregateRating"/);
+
+    const mainHtml = html.match(/<main[\s\S]*?<\/main>/)?.[0] || '';
+    const visibleLower = mainHtml
+      .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const all28Keywords = [
+      'supplier pakaian dalam', 'grosir pakaian dalam', 'distributor pakaian dalam', 'kulakan pakaian dalam',
+      'pusat grosir pakaian dalam', 'grosir baju dalam', 'grosir daleman', 'supplier underwear',
+      'grosir kaos kaki', 'distributor kaos kaki', 'supplier kaos kaki', 'kaos kaki grosir',
+      'kulakan kaos kaki', 'toko grosir kaos kaki', 'tempat grosir kaos kaki', 'supplier kaos kaki untuk reseller',
+      'supplier kaos kaki surabaya', 'grosir pakaian dalam surabaya', 'distributor pakaian dalam surabaya',
+      'grosir celana dalam', 'grosir celana dalam pria', 'grosir celana dalam wanita',
+      'grosir bra', 'grosir bh', 'grosir handuk', 'supplier handuk', 'distributor handuk', 'grosir sarung tangan',
+    ];
+    const missingKeywords = all28Keywords.filter((k) => !visibleLower.includes(k));
+    assert.deepEqual(missingKeywords, [], 'All 28 target keywords must appear in visible <main> copy');
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }

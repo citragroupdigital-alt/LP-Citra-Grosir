@@ -9,6 +9,17 @@ export function resolveBuildDate(env = {}) {
   }).format(new Date());
 }
 
+export function enrichJsonLdGraph(parsed, { buildDate } = {}) {
+  if (!buildDate || !parsed || !Array.isArray(parsed['@graph'])) return parsed;
+  for (const node of parsed['@graph']) {
+    const types = Array.isArray(node?.['@type']) ? node['@type'] : [node?.['@type']];
+    if (types.includes('WebPage')) {
+      node.dateModified = buildDate;
+    }
+  }
+  return parsed;
+}
+
 export function buildRobotsTxt({ origin }) {
   return [
     '# Citra Grosir — Search & AI Crawler Policy',
