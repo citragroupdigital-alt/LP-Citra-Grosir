@@ -2,6 +2,19 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "lp-citra-grosir.vercel.app"
+        }
+      ],
+      "destination": "https://newcitragrosir.vercel.app/$1",
+      "statusCode": 308
+    }
+  ],
   "rewrites": [
     { "source": "/supplier-pakaian-dalam", "destination": "/index.html" },
     { "source": "/supplier-pakaian-dalam/", "destination": "/index.html" },

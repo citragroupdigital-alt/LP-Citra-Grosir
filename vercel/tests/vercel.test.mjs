@@ -87,16 +87,17 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     const res = await buildSite({
       outDir: tmpOut,
       env: {
+        CGS_SITE_URL: 'https://newcitragrosir.vercel.app',
         VERCEL_PROJECT_PRODUCTION_URL: 'lp-citra-grosir.vercel.app',
         CGS_ROBOTS: 'noindex',
         CGS_CONSENT_MODE: 'standalone',
       },
     });
-    assert.equal(res.origin, 'https://lp-citra-grosir.vercel.app');
+    assert.equal(res.origin, 'https://newcitragrosir.vercel.app');
     assert.equal(res.robots, 'noindex, nofollow');
 
     const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
-    assert.match(html, /<link rel="canonical" href="https:\/\/lp-citra-grosir\.vercel\.app\/supplier-pakaian-dalam\/">/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\/">/);
     assert.match(html, /<h2 id="cgs-products-title">Pilihan Produk untuk<br><span>Kebutuhan Toko Anda<\/span><\/h2>/);
     assert.match(html, /Informasi Penting sebelum Mulai Kulakan<\/h2>/);
     assert.equal(fs.existsSync(path.join(tmpOut, 'assets/landing.css')), true);

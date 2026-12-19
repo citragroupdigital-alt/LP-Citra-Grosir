@@ -127,7 +127,7 @@ function resolveOrigin(env) {
   if (env.VERCEL_URL) {
     return new URL(`https://${env.VERCEL_URL}`).origin;
   }
-  return 'https://lp-citra-grosir.vercel.app';
+  return 'https://newcitragrosir.vercel.app';
 }
 
 /**
