@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  resolveBuildDate,
+  buildRobotsTxt,
+  buildSitemapXml,
+  buildLlmsTxt,
+  buildLlmsFullTxt,
+} from './seo-files.mjs';
 
 const NETLIFY_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_ORIGIN = 'https://citragrosir.com';
@@ -63,7 +70,7 @@ function rewriteJsonUrls(node, targetOrigin) {
   return node;
 }
 
-function transformHtml(html, { origin, robots, consentMode }) {
+function transformHtml(html, { origin, robots, consentMode, includeMarkdownAlternate = false }) {
   let out = html.replace(
     /<meta name="robots" content="[^"]*">/,
     `<meta name="robots" content="${robots}">`,
@@ -109,59 +116,16 @@ function transformHtml(html, { origin, robots, consentMode }) {
     );
   }
 
+  if (includeMarkdownAlternate && !/<link\b[^>]*type=["']text\/markdown["']/i.test(out)) {
+    out = out.replace(
+      /<\/head>/i,
+      `  <link rel="alternate" type="text/markdown" href="${origin}/llms-full.txt" title="Citra Grosir — Ringkasan Supplier &amp; Katalog B2B (Markdown)">\n</head>`,
+    );
+  }
+
   out = enforceImageLoadingPolicy(out);
 
   return out;
-}
-
-function resolveBuildDate(env) {
-  const custom = String(env.CGS_BUILD_DATE || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(custom)) return custom;
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-function buildRobotsTxt({ origin }) {
-  return [
-    '# Citra Grosir — Search & AI Crawler Policy',
-    'User-agent: AdsBot-Google',
-    'User-agent: AdsBot-Google-Mobile',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /wp-json/',
-    '',
-    'User-agent: Googlebot',
-    'User-agent: Bingbot',
-    'User-agent: Google-Extended',
-    'User-agent: GPTBot',
-    'User-agent: ChatGPT-User',
-    'User-agent: OAI-SearchBot',
-    'User-agent: PerplexityBot',
-    'User-agent: ClaudeBot',
-    'User-agent: Applebot-Extended',
-    'User-agent: *',
-    'Allow: /',
-    'Disallow: /api/',
-    'Disallow: /wp-json/',
-    '',
-    `Sitemap: ${origin}/sitemap.xml`,
-    '',
-  ].join('\n');
-}
-
-function buildSitemapXml({ origin, buildDate }) {
-  const urls = [
-    `${origin}/supplier-pakaian-dalam/`,
-    `${origin}/kebijakan-privasi/`,
-  ];
-  const entries = urls
-    .map((loc) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${buildDate}</lastmod>\n  </url>`)
-    .join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
 }
 
 /**
@@ -185,7 +149,7 @@ export async function buildSite(options = {}) {
     : 'standalone';
 
   const sourceHtml = fs.readFileSync(srcHtmlPath, 'utf8');
-  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode });
+  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode, includeMarkdownAlternate: true });
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });
@@ -199,6 +163,8 @@ export async function buildSite(options = {}) {
 
   fs.writeFileSync(path.join(outDir, 'robots.txt'), buildRobotsTxt({ origin }), 'utf8');
   fs.writeFileSync(path.join(outDir, 'sitemap.xml'), buildSitemapXml({ origin, buildDate }), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'llms.txt'), buildLlmsTxt({ origin, buildDate }), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'llms-full.txt'), buildLlmsFullTxt({ origin, buildDate, sourceHtml }), 'utf8');
 
   for (const entry of PUBLIC_ASSETS) {
     const src = path.join(assetsSourceDir, entry);

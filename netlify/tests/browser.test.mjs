@@ -40,7 +40,7 @@ function serveDist(distDir) {
         return;
       }
     }
-    if (url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml') {
+    if (['/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt'].includes(url.pathname)) {
       const rootFile = path.join(distDir, url.pathname.slice(1));
       if (fs.existsSync(rootFile)) {
         const ext = path.extname(rootFile).toLowerCase();

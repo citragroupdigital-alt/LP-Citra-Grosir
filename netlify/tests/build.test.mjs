@@ -37,6 +37,12 @@ test('buildSite generates static HTML, copies assets, rewrites canonical to Netl
     assert.match(sitemapXml, /<loc>https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\/<\/loc>/);
     assert.match(sitemapXml, /<loc>https:\/\/citra-grosir-staging\.netlify\.app\/kebijakan-privasi\/<\/loc>/);
 
+    assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/citra-grosir-staging\.netlify\.app\/llms-full\.txt"/);
+    const llmsTxt = fs.readFileSync(path.join(tmpOut, 'llms.txt'), 'utf8');
+    assert.match(llmsTxt, /https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\//);
+    const llmsFullTxt = fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8');
+    assert.match(llmsFullTxt, /https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\//);
+
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     assert.equal(ld['@graph'][0].url, 'https://citra-grosir-staging.netlify.app/');
     assert.equal(ld['@graph'][1].url, 'https://citra-grosir-staging.netlify.app/supplier-pakaian-dalam/');
@@ -90,6 +96,12 @@ test('buildSite switches canonical automatically to custom domain and honors CGS
     const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
     assert.match(sitemapXml, /<loc>https:\/\/supplier\.citragrosir\.com\/supplier-pakaian-dalam\/<\/loc>/);
     assert.match(sitemapXml, /<loc>https:\/\/supplier\.citragrosir\.com\/kebijakan-privasi\/<\/loc>/);
+
+    assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/supplier\.citragrosir\.com\/llms-full\.txt"/);
+    const llmsTxt = fs.readFileSync(path.join(tmpOut, 'llms.txt'), 'utf8');
+    assert.match(llmsTxt, /https:\/\/supplier\.citragrosir\.com\/llms-full\.txt/);
+    const llmsFullTxt = fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8');
+    assert.match(llmsFullTxt, /https:\/\/supplier\.citragrosir\.com\/supplier-pakaian-dalam\//);
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }

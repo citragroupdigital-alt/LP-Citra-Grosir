@@ -150,6 +150,42 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
       true,
       'vercel.json must rewrite /kebijakan-privasi/ to /kebijakan-privasi.html',
     );
+
+    // Task G2: /llms.txt, /llms-full.txt, markdown discovery link & no public pricing
+    assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/newcitragrosir\.vercel\.app\/llms-full\.txt"/);
+    assert.doesNotMatch(privacyHtml, /rel="alternate" type="text\/markdown"/);
+    assert.match(robotsTxt, /Allow: \/llms\.txt/);
+    assert.match(robotsTxt, /Allow: \/llms-full\.txt/);
+
+    const llmsTxt = fs.readFileSync(path.join(tmpOut, 'llms.txt'), 'utf8');
+    assert.match(llmsTxt, /^# Citra Grosir\n\n>/);
+    assert.match(llmsTxt, /1 lusin \(12 pcs\)/i);
+    assert.match(llmsTxt, /\+62 812-3234-2785/);
+    for (const cat of ['Bra Wanita', 'Celana Dalam Pria', 'Celana Dalam Wanita', 'Kaos Kaki', 'Handuk', 'Sarung Tangan']) {
+      assert.equal(llmsTxt.includes(cat), true, `llms.txt must list category ${cat}`);
+    }
+    assert.match(llmsTxt, /70\.000\+/);
+    assert.match(llmsTxt, /2\.000\+/);
+    assert.match(llmsTxt, /40\.000\+/);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/llms-full\.txt/);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\//);
+    assert.doesNotMatch(llmsTxt, /\bRp\.?\s*\d/i, 'llms.txt must never expose public Rupiah pricing');
+
+    const llmsFullTxt = fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8');
+    assert.match(llmsFullTxt, /^# Citra Grosir/);
+    assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
+    for (const city of ['Banyuwangi', 'Cilacap', 'Denpasar']) {
+      assert.equal(llmsFullTxt.includes(city), true, `llms-full.txt must include verified shipment summary for ${city}`);
+    }
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const faqNode = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
+    assert.equal(faqNode.mainEntity.length, 7);
+    for (const qa of faqNode.mainEntity) {
+      assert.equal(llmsFullTxt.includes(qa.name), true, `llms-full.txt must include FAQ question: ${qa.name}`);
+      assert.equal(llmsFullTxt.includes(qa.acceptedAnswer.text), true, `llms-full.txt must include synced FAQ answer for: ${qa.name}`);
+    }
+    assert.doesNotMatch(llmsFullTxt, /\bRp\.?\s*\d/i, 'llms-full.txt must never expose public Rupiah pricing');
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
