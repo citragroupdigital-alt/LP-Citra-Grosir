@@ -177,13 +177,17 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
 
   try {
     const viewports = {};
-    for (const width of [1440, 820, 768, 390, 360]) {
+    for (const width of [1440, 1280, 1024, 820, 768, 390, 375, 360]) {
       await chrome.setViewport(width, 900);
       await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
       const view = await chrome.evalJs(`
         await document.fonts.ready;
         return {
           overflow: document.documentElement.scrollWidth > window.innerWidth,
+          headerSingleRowOk: (() => {
+            const h = document.querySelector('.cgs-header')?.getBoundingClientRect().height || 0;
+            return h >= 60 && h <= 96;
+          })(),
           poppinsLoaded: Array.from(document.fonts).some(f => f.family.replace(/['"]/g, '') === 'Poppins' && f.status === 'loaded'),
           logoOk: Boolean(document.querySelector('.cgs-logo')?.complete && document.querySelector('.cgs-logo')?.naturalWidth === 150),
           heroMediaVisible: getComputedStyle(document.querySelector('.cgs-hero-media')).display !== 'none',
@@ -322,6 +326,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
         };
       `);
       assert.equal(view.overflow, false, `Horizontal overflow at ${width}px`);
+      assert.equal(view.headerSingleRowOk, true, `Sticky header must stay on 1 compact row (60..96px) at ${width}px`);
       assert.equal(view.poppinsLoaded, true, `Poppins must load at ${width}px`);
       assert.equal(view.logoOk, true, `Logo must load at ${width}px`);
       assert.equal(view.heroImgOk, true, `Hero WebP image must load eagerly with fetchpriority=high at ${width}px`);
@@ -366,6 +371,15 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
     assert.equal(viewports[390].introSize, viewports[1440].introSize - 2, 'Mobile intro font size must be 2px smaller than desktop');
     assert.equal(viewports[390].btnSize, viewports[1440].btnSize - 2, 'Mobile button font size must be 2px smaller than desktop');
     assert.equal(viewports[390].h2Size, 24, 'Mobile h2 font size must include -2px reduction');
+
+    await chrome.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    const reducedMotionDuration = await chrome.evalJs(`
+      return parseFloat(getComputedStyle(document.querySelector('.cgs-question-icon')).transitionDuration);
+    `);
+    assert.equal(reducedMotionDuration <= 0.001, true, 'prefers-reduced-motion: reduce must collapse transition-duration to <= 0.01ms');
+    await chrome.send('Emulation.setEmulatedMedia', { features: [] });
 
     // Verify graceful WA fallback navigation when /handoff endpoint is not yet active
     allowHandoff404 = true;
