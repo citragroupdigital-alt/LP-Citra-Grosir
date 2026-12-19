@@ -401,23 +401,57 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
     assert.equal(reducedMotionDuration <= 0.001, true, 'prefers-reduced-motion: reduce must collapse transition-duration to <= 0.01ms');
     await chrome.send('Emulation.setEmulatedMedia', { features: [] });
 
-    // Task G1: Verify standalone /kebijakan-privasi/ renders cleanly on narrow mobile (360px)
+    // Task G1 & G4: Verify standalone /kebijakan-privasi/ renders cleanly on narrow mobile (360px) with valid JSON-LD
     await chrome.setViewport(360, 800);
     await chrome.goto(`${baseUrl}/kebijakan-privasi/`);
     const privacyView = await chrome.evalJs(`
       await document.fonts.ready;
+      const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+      const ld = scripts.length === 1 ? JSON.parse(scripts[0].textContent) : null;
+      const wp = ld?.['@graph']?.find(n => n['@type'] === 'WebPage');
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth,
         h1: document.querySelector('h1')?.textContent.trim() || '',
         backLinkOk: Boolean(document.querySelector('a[href="/supplier-pakaian-dalam/"]')),
+        schemaOk: scripts.length === 1 && /^\\d{4}-\\d{2}-\\d{2}$/.test(wp?.dateModified || ''),
       };
     `);
     assert.equal(privacyView.overflow, false, 'Privacy page must have 0 horizontal overflow at 360px');
     assert.match(privacyView.h1, /Kebijakan Privasi/);
     assert.equal(privacyView.backLinkOk, true, 'Privacy page must link back to /supplier-pakaian-dalam/');
+    assert.equal(privacyView.schemaOk, true, 'Privacy page must emit single valid JSON-LD with ISO dateModified');
 
     await chrome.setViewport(1440, 900);
     await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
+
+    // Task G4: Browser-rendered @graph @id resolution & GEO/SEO asset resolution audit
+    const renderedSeo = await chrome.evalJs(`
+      const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+      if (scripts.length !== 1) return { ok: false, reason: 'script_count_' + scripts.length };
+      const ld = JSON.parse(scripts[0].textContent);
+      const ids = new Set((ld['@graph'] || []).map(n => n['@id']).filter(Boolean));
+      const webPage = ld['@graph'].find(n => n['@type'] === 'WebPage');
+      const faq = ld['@graph'].find(n => n['@type'] === 'FAQPage');
+      const ogPath = new URL(document.querySelector('meta[property="og:image"]').content).pathname;
+      const [ogRes, robotsRes, sitemapRes, llmsRes, fullRes] = await Promise.all([
+        fetch(ogPath),
+        fetch('/robots.txt'),
+        fetch('/sitemap.xml'),
+        fetch('/llms.txt'),
+        fetch('/llms-full.txt'),
+      ]);
+      return {
+        ok:
+          ids.size === 5 &&
+          ids.has(webPage?.about?.['@id']) &&
+          ids.has(webPage?.breadcrumb?.['@id']) &&
+          ids.has(webPage?.mainEntity?.['@id']) &&
+          ids.has(webPage?.hasPart?.[0]?.['@id']) &&
+          ids.has(faq?.isPartOf?.['@id']) &&
+          [ogRes, robotsRes, sitemapRes, llmsRes, fullRes].every(r => r.status === 200),
+      };
+    `);
+    assert.equal(renderedSeo.ok, true, 'Browser-rendered @graph @id links and all 5 SEO/GEO assets must resolve 200 OK');
 
     // Verify graceful WA fallback navigation when /handoff endpoint is not yet active
     allowHandoff404 = true;

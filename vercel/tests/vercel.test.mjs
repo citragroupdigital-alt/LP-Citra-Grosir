@@ -490,3 +490,69 @@ test('buildSite enforces AGENTS.md image priority rules and copies optional asse
   }
 });
 
+test('Task G4: buildSite enforces AEO 40-60w FAQ sync, OfferCatalog DOM sync, and 1-click custom-domain index cutover', async () => {
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-g4-cutover-'));
+  try {
+    const res = await buildSite({
+      outDir: tmpOut,
+      env: {
+        CGS_SITE_URL: 'https://citragrosir.com',
+        VERCEL_PROJECT_PRODUCTION_URL: 'lp-citra-grosir.vercel.app',
+        CGS_ROBOTS: 'index',
+        CGS_CONSENT_MODE: 'standalone',
+        CGS_BUILD_DATE: '2026-12-19',
+      },
+    });
+    assert.equal(res.origin, 'https://citragrosir.com');
+    assert.equal(res.robots, 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1');
+
+    const files = {
+      indexHtml: fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8'),
+      privacyHtml: fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8'),
+      robotsTxt: fs.readFileSync(path.join(tmpOut, 'robots.txt'), 'utf8'),
+      sitemapXml: fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8'),
+      llmsTxt: fs.readFileSync(path.join(tmpOut, 'llms.txt'), 'utf8'),
+      llmsFullTxt: fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8'),
+    };
+
+    const indexMeta = '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">';
+    assert.equal(files.indexHtml.includes(indexMeta), true);
+    assert.equal(files.privacyHtml.includes(indexMeta), true);
+    for (const [name, content] of Object.entries(files)) {
+      assert.doesNotMatch(content, /vercel\.app/i, `${name} must have zero leftover .vercel.app URLs on custom domain`);
+    }
+
+    const title = files.indexHtml.match(/<title>([\s\S]*?)<\/title>/)?.[1]?.replace(/&amp;/g, '&') || '';
+    const desc = files.indexHtml.match(/<meta name="description" content="([^"]*)"/)?.[1]?.replace(/&amp;/g, '&') || '';
+    assert.equal(title.length >= 50 && title.length <= 60, true, `Title length must be 50..60 chars, got ${title.length}`);
+    assert.equal(desc.length >= 150 && desc.length <= 160, true, `Meta description length must be 150..160 chars, got ${desc.length}`);
+    assert.equal((files.indexHtml.match(/<h1\b/gi) || []).length, 1, 'Landing page must have exactly one <h1>');
+
+    const ld = JSON.parse(files.indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const faqNode = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
+    const catalogNode = ld['@graph'].find((n) => n['@type'] === 'OfferCatalog');
+
+    const domAnswers = Array.from(files.indexHtml.matchAll(/<div class="cgs-answer">\s*<p>([\s\S]*?)<\/p>/g)).map((m) =>
+      m[1].replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(),
+    );
+    assert.equal(domAnswers.length, 7);
+    assert.equal(faqNode.mainEntity.length, 7);
+    for (let i = 0; i < 7; i += 1) {
+      const words = domAnswers[i].split(/\s+/).length;
+      assert.equal(words >= 40 && words <= 60, true, `FAQ #${i + 1} must be 40..60 words for AEO extraction, got ${words}`);
+      assert.equal(domAnswers[i], faqNode.mainEntity[i].acceptedAnswer.text, `FAQ #${i + 1} DOM must match FAQPage JSON-LD 100%`);
+    }
+
+    const domDescs = Array.from(files.indexHtml.matchAll(/<p class="cgs-product-desc">([\s\S]*?)<\/p>/g)).map((m) =>
+      m[1].replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(),
+    );
+    assert.equal(domDescs.length, 6);
+    assert.equal(catalogNode.itemListElement.length, 6);
+    for (let i = 0; i < 6; i += 1) {
+      assert.equal(domDescs[i], catalogNode.itemListElement[i].description, `Category #${i + 1} DOM must match OfferCatalog JSON-LD 100%`);
+    }
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
