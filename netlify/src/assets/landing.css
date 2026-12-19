@@ -31,6 +31,10 @@
   src: url('./fonts/poppins-latin-700.woff2') format('woff2');
 }
 
+html:has(.cgs-page) {
+  scroll-padding-top: 88px;
+}
+
 html:has(.cgs-page),
 body.cgs-page {
   margin: 0;
@@ -1492,6 +1496,23 @@ body.cgs-page {
     gap: 32px;
   }
 
+  .cgs-hero-copy {
+    max-width: 640px;
+    width: 100%;
+    margin-inline: auto;
+    align-items: center;
+    text-align: center;
+  }
+
+  .cgs-hero-actions {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .cgs-shipping-pill {
+    justify-content: center;
+  }
+
   .cgs-hero-media {
     max-width: 520px;
     width: 100%;
@@ -1513,6 +1534,13 @@ body.cgs-page {
     gap: 24px;
   }
 
+  .cgs-about-head {
+    max-width: 640px;
+    width: 100%;
+    margin-inline: auto;
+    text-align: center;
+  }
+
   .cgs-about-media {
     max-width: 480px;
     width: 100%;
@@ -1520,9 +1548,28 @@ body.cgs-page {
     aspect-ratio: 4 / 5;
   }
 
+  .cgs-about-body {
+    max-width: 640px;
+    width: 100%;
+    margin-inline: auto;
+  }
+
   .cgs-faq-grid {
     grid-template-columns: 1fr;
     gap: 28px;
+  }
+
+  .cgs-faq-intro {
+    max-width: 640px;
+    width: 100%;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .cgs-faq-list {
+    max-width: 720px;
+    width: 100%;
+    margin-inline: auto;
   }
 
   /* Scroll-snap Carousel Track (modern-web-guidance/carousel) */
@@ -1568,6 +1615,10 @@ body.cgs-page {
 
 /* Mobile (<= 768px): All Headlines Centered + Compact Header */
 @media (max-width: 768px) {
+  html:has(.cgs-page) {
+    scroll-padding-top: 76px;
+  }
+
   .cgs-root {
     --cgs-font-reduction: 2px;
   }

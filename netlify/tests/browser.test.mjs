@@ -177,7 +177,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
 
   try {
     const viewports = {};
-    for (const width of [1440, 390, 360]) {
+    for (const width of [1440, 820, 768, 390, 360]) {
       await chrome.setViewport(width, 900);
       await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
       const view = await chrome.evalJs(`
@@ -214,6 +214,33 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
             const m = document.querySelector('.cgs-about-media')?.getBoundingClientRect();
             const h = document.querySelector('.cgs-about-head')?.getBoundingClientRect();
             return Boolean(m && h && m.bottom <= h.top + 1);
+          })(),
+          anchorNotObscured: (() => {
+            const prod = document.getElementById('produk');
+            const title = document.getElementById('cgs-products-title');
+            const hdr = document.querySelector('.cgs-header');
+            if (!prod || !title || !hdr) return false;
+            prod.scrollIntoView({ behavior: 'instant' });
+            const headerBottom = hdr.getBoundingClientRect().bottom;
+            const titleTop = title.getBoundingClientRect().top;
+            const scrollPad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            return scrollPad >= 72 && titleTop >= headerBottom;
+          })(),
+          singleColAlignedOk: (() => {
+            if (window.innerWidth > 1023) return true;
+            const heroCopy = document.querySelector('.cgs-hero-copy');
+            const aboutHead = document.querySelector('.cgs-about-head');
+            const aboutBody = document.querySelector('.cgs-about-body');
+            const faqIntro = document.querySelector('.cgs-faq-intro');
+            if (!heroCopy || !aboutHead || !aboutBody || !faqIntro) return false;
+            return (
+              getComputedStyle(heroCopy).textAlign === 'center' &&
+              getComputedStyle(aboutHead).textAlign === 'center' &&
+              getComputedStyle(faqIntro).textAlign === 'center' &&
+              heroCopy.getBoundingClientRect().width <= 641 &&
+              aboutBody.getBoundingClientRect().width <= 641
+            );
           })(),
           productImgsLazyOk: (() => {
             const imgs = Array.from(document.querySelectorAll('.cgs-product-media img.cgs-photo'));
@@ -268,6 +295,8 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.brandSubVisible, true, `Brand subtitle 'Supplier Pakaian Dalam' must be visible at ${width}px`);
       assert.equal(view.brandStrongBelowOrAboveOk, true, `Brand subtitle must sit directly below Citra Grosir at ${width}px`);
       assert.equal(view.heroPreloadMedia, '(min-width: 769px)', 'Hero image preload must only target >= 769px');
+      assert.equal(view.anchorNotObscured, true, `Anchor scroll to #produk must not obscure heading behind sticky header at ${width}px`);
+      assert.equal(view.singleColAlignedOk, true, `1-column tablet/mobile blocks must be centered and bounded <= 640px at ${width}px`);
       if (width <= 768) {
         assert.equal(view.heroMediaVisible, false, `Hero image container must be hidden on mobile at ${width}px`);
         assert.equal(view.aboutMediaAboveHead, true, `About warehouse image must appear above headline on mobile at ${width}px`);
