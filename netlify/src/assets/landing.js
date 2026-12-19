@@ -227,6 +227,13 @@
         syncOverlays();
       });
     });
+
+    root.querySelectorAll('.cgs-proof-preview').forEach(preview => {
+      preview.addEventListener('click', () => {
+        const trigger = preview.closest('.cgs-proof-card')?.querySelector('[data-cgs-proof-open]');
+        if (trigger) trigger.click();
+      });
+    });
   }
 
   // WhatsApp Handoff CTA Interceptor with Graceful Fallback

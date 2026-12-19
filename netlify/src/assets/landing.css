@@ -112,19 +112,27 @@ body.cgs-page {
 }
 
 .cgs-skip {
-  position: absolute;
-  left: -9999px;
-  top: 0;
+  position: fixed;
+  left: 12px;
+  top: 12px;
   z-index: 200;
   padding: 12px 18px;
   background: var(--cgs-red);
   color: #ffffff;
   font-weight: 600;
   text-decoration: none;
-  border-radius: 0 0 8px 0;
+  border-radius: 8px;
+  box-shadow: var(--cgs-shadow-md);
 }
-.cgs-skip:focus {
-  left: 0;
+.cgs-skip:not(:focus-visible):not(:active) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .cgs-container {
@@ -575,7 +583,7 @@ body.cgs-page {
 .cgs-stat-item span {
   display: block;
   margin-top: 6px;
-  font-size: calc(0.75rem - var(--cgs-font-reduction));
+  font-size: max(0.75rem, calc(0.75rem - var(--cgs-font-reduction)));
   font-weight: 600;
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.9);
@@ -867,6 +875,7 @@ body.cgs-page {
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: zoom-in;
 }
 
 .cgs-proof-img,
@@ -930,7 +939,7 @@ body.cgs-page {
   background: #ffffff;
   color: var(--cgs-red);
   font-family: inherit;
-  font-size: calc(0.875rem - var(--cgs-font-reduction));
+  font-size: max(0.8125rem, calc(0.875rem - var(--cgs-font-reduction)));
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1080,7 +1089,7 @@ body.cgs-page {
   align-items: center;
   justify-content: center;
   gap: 8px 20px;
-  font-size: calc(0.8125rem - var(--cgs-font-reduction));
+  font-size: max(0.75rem, calc(0.8125rem - var(--cgs-font-reduction)));
   color: rgba(255, 255, 255, 0.86);
 }
 
@@ -1095,7 +1104,7 @@ body.cgs-page {
   border: 0;
   color: #ffffff;
   font-family: inherit;
-  font-size: calc(0.8125rem - var(--cgs-font-reduction));
+  font-size: max(0.75rem, calc(0.8125rem - var(--cgs-font-reduction)));
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1190,13 +1199,20 @@ body.cgs-page {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #d4d4d8;
+  background: #8b8b95;
   transition: width 180ms ease, background-color 180ms ease;
 }
 
 .cgs-carousel-dot[aria-current='true']::before {
   width: 22px;
   background: var(--cgs-red);
+}
+
+@media (pointer: coarse) {
+  .cgs-carousel-dot {
+    min-width: 32px;
+    min-height: 36px;
+  }
 }
 
 /* Consent Banner */
@@ -1212,7 +1228,8 @@ body.cgs-page {
   background: #ffffff;
   border-top: 1px solid var(--cgs-border);
   box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.12);
-  padding-block: 16px;
+  padding-top: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
 .cgs-banner-inner {
@@ -1237,7 +1254,7 @@ body.cgs-page {
 
 .cgs-banner-copy p {
   margin: 0;
-  font-size: calc(0.875rem - var(--cgs-font-reduction));
+  font-size: max(0.78125rem, calc(0.875rem - var(--cgs-font-reduction)));
   color: var(--cgs-text-muted);
 }
 
@@ -1258,7 +1275,7 @@ body.cgs-page {
   padding: 10px 16px;
   border-radius: 9px;
   font-family: inherit;
-  font-size: calc(0.875rem - var(--cgs-font-reduction));
+  font-size: max(0.78125rem, calc(0.875rem - var(--cgs-font-reduction)));
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
@@ -1750,5 +1767,15 @@ body.cgs-page {
 @media (max-width: 380px) {
   .cgs-root h1 {
     font-size: calc(1.75rem - var(--cgs-font-reduction));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cgs-root *,
+  .cgs-root *::before,
+  .cgs-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

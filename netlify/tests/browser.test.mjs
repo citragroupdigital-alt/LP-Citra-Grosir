@@ -263,6 +263,40 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
               btns.every((b) => (b.dataset.proofSrc || '').startsWith('/assets/images/bukti-transaksi-') && (b.dataset.proofSrc || '').endsWith('.webp'))
             );
           })(),
+          microFontFloorOk: ['.cgs-stat-item span', '.cgs-compliance-link', '.cgs-banner-copy p', '.cgs-banner-btn']
+            .every((sel) => {
+              const el = document.querySelector(sel);
+              return Boolean(el && parseFloat(getComputedStyle(el).fontSize) >= 12);
+            }),
+          safariListRolesOk:
+            document.querySelector('.cgs-stats-grid')?.getAttribute('role') === 'list' &&
+            document.querySelector('.cgs-steps-grid')?.getAttribute('role') === 'list',
+          carouselDotContrastOk: (() => {
+            if (window.innerWidth > 1023) return true;
+            const dot = document.querySelector('.cgs-carousel-dot:not([aria-current="true"])');
+            if (!dot) return false;
+            const rgb = (getComputedStyle(dot, '::before').backgroundColor.match(/\\d+/g) || []).map(Number);
+            if (rgb.length < 3) return false;
+            const lum = (c) => {
+              const s = c / 255;
+              return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            const Ldot = 0.2126 * lum(rgb[0]) + 0.7152 * lum(rgb[1]) + 0.0722 * lum(rgb[2]);
+            const Lbg = 0.2126 * lum(247) + 0.7152 * lum(247) + 0.0722 * lum(248);
+            const ratio = (Math.max(Ldot, Lbg) + 0.05) / (Math.min(Ldot, Lbg) + 0.05);
+            return ratio >= 3.0;
+          })(),
+          proofThumbnailOpensModalOk: (() => {
+            const preview = document.querySelector('.cgs-proof-preview');
+            const dlg = document.querySelector('[data-cgs-proof-dialog]');
+            const closeSecondary = document.querySelector('[data-cgs-proof-close-secondary]');
+            if (!preview || !dlg || !closeSecondary) return false;
+            if (getComputedStyle(preview).cursor !== 'zoom-in') return false;
+            preview.click();
+            const opened = dlg.open === true && document.activeElement === closeSecondary;
+            if (dlg.open) dlg.close();
+            return opened;
+          })(),
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
@@ -307,6 +341,10 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.productImgsLazyOk, true, `All 6 product WebP images must carry loading=lazy without fetchpriority=high at ${width}px`);
       assert.equal(view.aboutImgLazyOk, true, `About warehouse WebP image must carry loading=lazy without fetchpriority=high at ${width}px`);
       assert.equal(view.proofImgsLazyOk, true, `All 3 transaction proof WebP images must carry loading=lazy and wire lightbox src at ${width}px`);
+      assert.equal(view.microFontFloorOk, true, `Micro UI labels/buttons must stay >= 12px at ${width}px`);
+      assert.equal(view.safariListRolesOk, true, `Stats and steps lists must carry role=list for Safari VoiceOver at ${width}px`);
+      assert.equal(view.carouselDotContrastOk, true, `Inactive carousel dot contrast against #F7F7F8 must be >= 3:1 at ${width}px`);
+      assert.equal(view.proofThumbnailOpensModalOk, true, `Clicking proof thumbnail must open lightbox with zoom-in cursor and focus on Tutup at ${width}px`);
       assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
