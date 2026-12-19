@@ -221,6 +221,9 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
             '#cgs-testimonials-title', '#cgs-proofs-title', '#cgs-faq-title',
           ].map((sel) => getComputedStyle(document.querySelector(sel)).color),
           finalH2Color: getComputedStyle(document.querySelector('#cgs-final-title')).color,
+          headerBtnBg: getComputedStyle(document.querySelector('.cgs-header-cta .cgs-button')).backgroundColor,
+          heroBtnBg: getComputedStyle(document.querySelector('[data-section="hero"] .cgs-button')).backgroundColor,
+          heroBtnColor: getComputedStyle(document.querySelector('[data-section="hero"] .cgs-button')).color,
           h1Size: parseFloat(getComputedStyle(document.querySelector('h1')).fontSize),
           h2Size: parseFloat(getComputedStyle(document.querySelector('main h2')).fontSize),
           introSize: parseFloat(getComputedStyle(document.querySelector('.cgs-intro')).fontSize),
@@ -245,6 +248,9 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.h1Color, 'rgb(191, 30, 46)', `Hero H1 must be Citra Red at ${width}px`);
       assert.equal(view.sectionH2Colors.every((c) => c === 'rgb(191, 30, 46)'), true, `All 7 section H2 headings must be Citra Red at ${width}px`);
       assert.equal(view.finalH2Color, 'rgb(255, 255, 255)', `Final CTA H2 on red background must stay white at ${width}px`);
+      assert.equal(view.heroBtnBg, 'rgb(191, 30, 46)', `Hero button background must match Citra Red at ${width}px`);
+      assert.equal(view.heroBtnBg, view.headerBtnBg, `Hero button background must match header CTA button at ${width}px`);
+      assert.equal(view.heroBtnColor, 'rgb(255, 255, 255)', `Hero button text must be white at ${width}px`);
       viewports[width] = view;
     }
 
