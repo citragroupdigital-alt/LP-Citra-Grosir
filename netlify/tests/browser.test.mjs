@@ -206,6 +206,17 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
             const img = document.querySelector('.cgs-about-media img.cgs-photo');
             return Boolean(img && img.getAttribute('loading') === 'lazy' && img.getAttribute('fetchpriority') !== 'high');
           })(),
+          proofImgsLazyOk: (() => {
+            const imgs = Array.from(document.querySelectorAll('.cgs-proof-preview img.cgs-proof-img'));
+            const btns = Array.from(document.querySelectorAll('[data-cgs-proof-open]'));
+            return (
+              imgs.length === 3 &&
+              document.querySelectorAll('.cgs-proof-mock-svg').length === 0 &&
+              imgs.every((img) => img.getAttribute('loading') === 'lazy' && img.getAttribute('fetchpriority') !== 'high') &&
+              btns.length === 3 &&
+              btns.every((b) => (b.dataset.proofSrc || '').startsWith('/assets/images/bukti-transaksi-') && (b.dataset.proofSrc || '').endsWith('.webp'))
+            );
+          })(),
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
@@ -236,6 +247,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.heroImgOk, true, `Hero WebP image must load eagerly with fetchpriority=high at ${width}px`);
       assert.equal(view.productImgsLazyOk, true, `All 6 product WebP images must carry loading=lazy without fetchpriority=high at ${width}px`);
       assert.equal(view.aboutImgLazyOk, true, `About warehouse WebP image must carry loading=lazy without fetchpriority=high at ${width}px`);
+      assert.equal(view.proofImgsLazyOk, true, `All 3 transaction proof WebP images must carry loading=lazy and wire lightbox src at ${width}px`);
       assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
