@@ -13,17 +13,12 @@
   const consentDialog = root.querySelector('[data-cgs-consent-dialog]');
   const proofDialog = root.querySelector('[data-cgs-proof-dialog]');
   const statusEl = root.querySelector('[data-cgs-status]');
-  const stickyBar = root.querySelector('[data-cgs-sticky]');
-  const heroCtaWrap = root.querySelector('[data-cgs-hero-cta]');
-  const endGuards = Array.from(root.querySelectorAll('[data-cgs-end-guard]'));
 
   const DAY = 86400000;
   let consent = { storage: false, advertising: false, analytics: false, version: cfg.policyVersion };
   let memoryToken = null;
   let pending = false;
   let toastTimer = null;
-  let heroPassed = false;
-  const visibleGuards = new Set();
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; }
@@ -51,17 +46,9 @@
     }
   }
 
-  function anyDialogOpen() {
-    return Boolean((consentDialog && consentDialog.open) || (proofDialog && proofDialog.open));
-  }
-
   function syncOverlays() {
     const bannerVisible = Boolean(banner && !banner.hidden);
     root.classList.toggle('cgs-has-banner', bannerVisible);
-    if (!stickyBar) return;
-    const show = heroPassed && visibleGuards.size === 0 && !bannerVisible && !anyDialogOpen();
-    stickyBar.hidden = !show;
-    root.classList.toggle('cgs-has-sticky', show);
   }
 
   function applyConsent(value, persist) {
@@ -240,32 +227,6 @@
         syncOverlays();
       });
     });
-  }
-
-  // IntersectionObserver for Sticky Mobile CTA (zero window scroll listeners)
-  if ('IntersectionObserver' in window && stickyBar && heroCtaWrap) {
-    heroPassed = heroCtaWrap.getBoundingClientRect().bottom <= 0;
-    syncOverlays();
-    const heroObserver = new IntersectionObserver(entries => {
-      const entry = entries[entries.length - 1];
-      const passed = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-      if (passed !== heroPassed) {
-        heroPassed = passed;
-        syncOverlays();
-      }
-    }, { threshold: 0 });
-    heroObserver.observe(heroCtaWrap);
-
-    if (endGuards.length) {
-      const endObserver = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) visibleGuards.add(entry.target);
-          else visibleGuards.delete(entry.target);
-        });
-        syncOverlays();
-      }, { threshold: 0 });
-      endGuards.forEach(el => endObserver.observe(el));
-    }
   }
 
   // WhatsApp Handoff CTA Interceptor with Graceful Fallback

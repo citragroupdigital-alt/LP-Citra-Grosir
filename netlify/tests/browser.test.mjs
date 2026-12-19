@@ -177,7 +177,7 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
 
   try {
     const viewports = {};
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 390, 360]) {
       await chrome.setViewport(width, 900);
       await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
       const view = await chrome.evalJs(`
@@ -186,15 +186,34 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
           overflow: document.documentElement.scrollWidth > window.innerWidth,
           poppinsLoaded: Array.from(document.fonts).some(f => f.family.replace(/['"]/g, '') === 'Poppins' && f.status === 'loaded'),
           logoOk: Boolean(document.querySelector('.cgs-logo')?.complete && document.querySelector('.cgs-logo')?.naturalWidth === 150),
+          heroMediaVisible: getComputedStyle(document.querySelector('.cgs-hero-media')).display !== 'none',
+          heroPreloadMedia: document.querySelector('link[rel="preload"][as="image"]')?.getAttribute('media') || '',
           heroImgOk: (() => {
             const img = document.querySelector('.cgs-hero-frame img.cgs-photo');
-            return Boolean(
+            const attrsOk = Boolean(
               img &&
-              img.complete &&
-              img.naturalWidth > 0 &&
               img.getAttribute('fetchpriority') === 'high' &&
               img.getAttribute('loading') !== 'lazy'
             );
+            if (!attrsOk) return false;
+            return window.innerWidth > 768 ? (img.complete && img.naturalWidth > 0) : true;
+          })(),
+          stickyCount: document.querySelectorAll('[data-cgs-sticky], .cgs-sticky').length,
+          brandSubVisible: (() => {
+            const el = document.querySelector('.cgs-brand-text small');
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            return getComputedStyle(el).display !== 'none' && r.width > 0 && r.height > 0 && el.textContent.trim() === 'Supplier Pakaian Dalam';
+          })(),
+          brandStrongBelowOrAboveOk: (() => {
+            const st = document.querySelector('.cgs-brand-text strong')?.getBoundingClientRect();
+            const sm = document.querySelector('.cgs-brand-text small')?.getBoundingClientRect();
+            return Boolean(st && sm && sm.top >= st.bottom - 2);
+          })(),
+          aboutMediaAboveHead: (() => {
+            const m = document.querySelector('.cgs-about-media')?.getBoundingClientRect();
+            const h = document.querySelector('.cgs-about-head')?.getBoundingClientRect();
+            return Boolean(m && h && m.bottom <= h.top + 1);
           })(),
           productImgsLazyOk: (() => {
             const imgs = Array.from(document.querySelectorAll('.cgs-product-media img.cgs-photo'));
@@ -245,6 +264,17 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.poppinsLoaded, true, `Poppins must load at ${width}px`);
       assert.equal(view.logoOk, true, `Logo must load at ${width}px`);
       assert.equal(view.heroImgOk, true, `Hero WebP image must load eagerly with fetchpriority=high at ${width}px`);
+      assert.equal(view.stickyCount, 0, `Sticky mobile bottom CTA must be removed at ${width}px`);
+      assert.equal(view.brandSubVisible, true, `Brand subtitle 'Supplier Pakaian Dalam' must be visible at ${width}px`);
+      assert.equal(view.brandStrongBelowOrAboveOk, true, `Brand subtitle must sit directly below Citra Grosir at ${width}px`);
+      assert.equal(view.heroPreloadMedia, '(min-width: 769px)', 'Hero image preload must only target >= 769px');
+      if (width <= 768) {
+        assert.equal(view.heroMediaVisible, false, `Hero image container must be hidden on mobile at ${width}px`);
+        assert.equal(view.aboutMediaAboveHead, true, `About warehouse image must appear above headline on mobile at ${width}px`);
+      } else {
+        assert.equal(view.heroMediaVisible, true, `Hero image container must be visible on desktop at ${width}px`);
+        assert.equal(view.aboutMediaAboveHead, false, `About warehouse image must sit beside (not above) headline on desktop at ${width}px`);
+      }
       assert.equal(view.productImgsLazyOk, true, `All 6 product WebP images must carry loading=lazy without fetchpriority=high at ${width}px`);
       assert.equal(view.aboutImgLazyOk, true, `About warehouse WebP image must carry loading=lazy without fetchpriority=high at ${width}px`);
       assert.equal(view.proofImgsLazyOk, true, `All 3 transaction proof WebP images must carry loading=lazy and wire lightbox src at ${width}px`);

@@ -1195,15 +1195,6 @@ body.cgs-page {
   background: var(--cgs-red);
 }
 
-/* Sticky Mobile CTA */
-.cgs-sticky[hidden] {
-  display: none;
-}
-
-.cgs-sticky {
-  display: none;
-}
-
 /* Consent Banner */
 .cgs-banner[hidden] {
   display: none;
@@ -1468,10 +1459,6 @@ body.cgs-page {
     gap: 12px;
   }
 
-  .cgs-brand-text small {
-    display: none;
-  }
-
   .cgs-nav {
     gap: 2px;
   }
@@ -1579,14 +1566,14 @@ body.cgs-page {
   }
 }
 
-/* Mobile (<= 767px): All Headlines Centered + Compact Header + Sticky Mobile CTA */
-@media (max-width: 767px) {
+/* Mobile (<= 768px): All Headlines Centered + Compact Header */
+@media (max-width: 768px) {
   .cgs-root {
     --cgs-font-reduction: 2px;
   }
 
   .cgs-container {
-    padding-inline: 18px;
+    padding-inline: 16px;
   }
 
   .cgs-section {
@@ -1595,15 +1582,24 @@ body.cgs-page {
 
   .cgs-header-inner {
     min-height: 66px;
-    gap: 12px;
+    gap: 10px;
+  }
+
+  .cgs-brand {
+    gap: 8px;
   }
 
   .cgs-logo {
-    height: 42px;
+    height: 38px;
+  }
+
+  .cgs-brand-text strong {
+    font-size: 0.875rem;
   }
 
   .cgs-brand-text small {
-    display: none;
+    font-size: 0.6875rem;
+    white-space: nowrap;
   }
 
   .cgs-nav {
@@ -1618,6 +1614,12 @@ body.cgs-page {
     display: inline;
   }
 
+  .cgs-header-cta .cgs-button-compact {
+    padding: 9px 12px;
+    gap: 6px;
+    font-size: 0.78125rem;
+  }
+
   /* Owner final revision: ALL mobile headlines centered */
   .cgs-root h1,
   .cgs-root h2,
@@ -1628,7 +1630,11 @@ body.cgs-page {
   }
 
   .cgs-hero {
-    padding-block: 36px 52px;
+    padding-block: 36px 44px;
+  }
+
+  .cgs-hero-media {
+    display: none;
   }
 
   .cgs-hero-copy {
@@ -1665,6 +1671,13 @@ body.cgs-page {
     grid-template-columns: 1fr;
   }
 
+  .cgs-about-grid {
+    grid-template-areas:
+      'media'
+      'head'
+      'body';
+  }
+
   .cgs-product-grid,
   .cgs-testimonials-grid,
   .cgs-proofs-grid {
@@ -1681,38 +1694,9 @@ body.cgs-page {
   .cgs-carousel-controls {
     inset-inline: 4px;
   }
-
-  .cgs-sticky {
-    display: block;
-    position: fixed;
-    inset-inline: 0;
-    bottom: 0;
-    z-index: 80;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-    background: rgba(255, 255, 255, 0.96);
-    border-top: 1px solid var(--cgs-border);
-    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
-  }
-
-  .cgs-sticky-inner {
-    max-width: 480px;
-    margin-inline: auto;
-  }
-
-  .cgs-sticky .cgs-button {
-    width: 100%;
-  }
-
-  .cgs-root.cgs-has-sticky .cgs-final {
-    padding-bottom: 92px;
-  }
 }
 
 @media (max-width: 380px) {
-  .cgs-brand-text {
-    display: none;
-  }
-
   .cgs-root h1 {
     font-size: calc(1.75rem - var(--cgs-font-reduction));
   }
