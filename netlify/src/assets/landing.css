@@ -663,12 +663,12 @@ body.cgs-page {
 /* S06: Tentang Citra Grosir */
 .cgs-about-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
-  grid-template-rows: minmax(auto, 0.38fr) minmax(auto, 0.62fr);
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+  grid-template-rows: minmax(auto, 0.29fr) minmax(auto, 0.71fr);
   grid-template-areas:
     'media head'
     'media body';
-  column-gap: 48px;
+  column-gap: 44px;
   row-gap: 16px;
   align-items: start;
 }
@@ -694,6 +694,13 @@ body.cgs-page {
 
 .cgs-about-head h2 {
   text-wrap: balance;
+}
+
+@media (min-width: 1024px) {
+  .cgs-about-head h2 {
+    font-size: clamp(1.22rem, 1.98vw, 1.625rem);
+    white-space: nowrap;
+  }
 }
 
 .cgs-about-body {
