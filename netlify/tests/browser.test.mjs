@@ -19,6 +19,7 @@ const MIME = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,6 +31,23 @@ function serveDist(distDir) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       fs.createReadStream(path.join(distDir, 'index.html')).pipe(res);
       return;
+    }
+    if (url.pathname === '/kebijakan-privasi' || url.pathname === '/kebijakan-privasi/') {
+      const privFile = path.join(distDir, 'kebijakan-privasi.html');
+      if (fs.existsSync(privFile)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(privFile).pipe(res);
+        return;
+      }
+    }
+    if (url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml') {
+      const rootFile = path.join(distDir, url.pathname.slice(1));
+      if (fs.existsSync(rootFile)) {
+        const ext = path.extname(rootFile).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME[ext] || 'text/plain; charset=utf-8' });
+        fs.createReadStream(rootFile).pipe(res);
+        return;
+      }
     }
     if (url.pathname.startsWith('/assets/')) {
       const rel = url.pathname.slice('/assets/'.length).replace(/\.\./g, '');
@@ -380,6 +398,24 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
     `);
     assert.equal(reducedMotionDuration <= 0.001, true, 'prefers-reduced-motion: reduce must collapse transition-duration to <= 0.01ms');
     await chrome.send('Emulation.setEmulatedMedia', { features: [] });
+
+    // Task G1: Verify standalone /kebijakan-privasi/ renders cleanly on narrow mobile (360px)
+    await chrome.setViewport(360, 800);
+    await chrome.goto(`${baseUrl}/kebijakan-privasi/`);
+    const privacyView = await chrome.evalJs(`
+      await document.fonts.ready;
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        h1: document.querySelector('h1')?.textContent.trim() || '',
+        backLinkOk: Boolean(document.querySelector('a[href="/supplier-pakaian-dalam/"]')),
+      };
+    `);
+    assert.equal(privacyView.overflow, false, 'Privacy page must have 0 horizontal overflow at 360px');
+    assert.match(privacyView.h1, /Kebijakan Privasi/);
+    assert.equal(privacyView.backLinkOk, true, 'Privacy page must link back to /supplier-pakaian-dalam/');
+
+    await chrome.setViewport(1440, 900);
+    await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
 
     // Verify graceful WA fallback navigation when /handoff endpoint is not yet active
     allowHandoff404 = true;

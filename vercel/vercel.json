@@ -13,11 +13,18 @@
       ],
       "destination": "https://newcitragrosir.vercel.app/$1",
       "statusCode": 308
+    },
+    {
+      "source": "/",
+      "destination": "/supplier-pakaian-dalam/",
+      "statusCode": 308
     }
   ],
   "rewrites": [
     { "source": "/supplier-pakaian-dalam", "destination": "/index.html" },
     { "source": "/supplier-pakaian-dalam/", "destination": "/index.html" },
+    { "source": "/kebijakan-privasi", "destination": "/kebijakan-privasi.html" },
+    { "source": "/kebijakan-privasi/", "destination": "/kebijakan-privasi.html" },
     { "source": "/wp-json/citra-handoff/v1/handoff", "destination": "/api/handoff" },
     { "source": "/wp-json/citra-handoff/v1/handoffs", "destination": "/api/handoffs" },
     { "source": "/wp-json/citra-handoff/v1/reconcile", "destination": "/api/reconcile" }
@@ -43,6 +50,18 @@
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Content-Type", "value": "application/xml; charset=utf-8" }
       ]
     }
   ],

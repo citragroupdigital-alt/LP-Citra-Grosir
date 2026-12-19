@@ -24,7 +24,18 @@ test('buildSite generates static HTML, copies assets, rewrites canonical to Netl
     assert.match(html, /<meta property="og:url" content="https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\/">/);
     assert.match(html, /<meta property="og:image" content="https:\/\/citra-grosir-staging\.netlify\.app\/assets\/logo-citra\.png">/);
     assert.match(html, /Kebijakan Privasi/);
-    assert.match(html, /https:\/\/citragrosir\.com\/kebijakan-privasi\//, 'Privacy link must remain pointed to citragrosir.com');
+    assert.match(html, /href="\/kebijakan-privasi\/"/, 'Privacy link must point to standalone /kebijakan-privasi/');
+    assert.doesNotMatch(html, /https:\/\/citragrosir\.com\/kebijakan-privasi\//);
+
+    const privacyHtml = fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8');
+    assert.match(privacyHtml, /<meta name="robots" content="noindex, nofollow">/);
+    assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/citra-grosir-staging\.netlify\.app\/kebijakan-privasi\/">/);
+
+    const robotsTxt = fs.readFileSync(path.join(tmpOut, 'robots.txt'), 'utf8');
+    assert.match(robotsTxt, /Sitemap: https:\/\/citra-grosir-staging\.netlify\.app\/sitemap\.xml/);
+    const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
+    assert.match(sitemapXml, /<loc>https:\/\/citra-grosir-staging\.netlify\.app\/supplier-pakaian-dalam\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/citra-grosir-staging\.netlify\.app\/kebijakan-privasi\/<\/loc>/);
 
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     assert.equal(ld['@graph'][0].url, 'https://citra-grosir-staging.netlify.app/');
@@ -69,6 +80,16 @@ test('buildSite switches canonical automatically to custom domain and honors CGS
     const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
     assert.match(html, /<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">/);
     assert.match(html, /<link rel="canonical" href="https:\/\/supplier\.citragrosir\.com\/supplier-pakaian-dalam\/">/);
+
+    const privacyHtml = fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8');
+    assert.match(privacyHtml, /<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">/);
+    assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/supplier\.citragrosir\.com\/kebijakan-privasi\/">/);
+
+    const robotsTxt = fs.readFileSync(path.join(tmpOut, 'robots.txt'), 'utf8');
+    assert.match(robotsTxt, /Sitemap: https:\/\/supplier\.citragrosir\.com\/sitemap\.xml/);
+    const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
+    assert.match(sitemapXml, /<loc>https:\/\/supplier\.citragrosir\.com\/supplier-pakaian-dalam\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/supplier\.citragrosir\.com\/kebijakan-privasi\/<\/loc>/);
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }

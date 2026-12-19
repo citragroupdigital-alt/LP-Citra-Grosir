@@ -102,6 +102,54 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(html, /Informasi Penting sebelum Mulai Kulakan<\/h2>/);
     assert.equal(fs.existsSync(path.join(tmpOut, 'assets/landing.css')), true);
     assert.equal(fs.existsSync(path.join(tmpOut, 'assets/landing.js')), true);
+    assert.match(html, /href="\/kebijakan-privasi\/"/);
+    assert.doesNotMatch(html, /https:\/\/citragrosir\.com\/kebijakan-privasi\//);
+
+    // Task G1: robots.txt, sitemap.xml, standalone /kebijakan-privasi/, and 308 root redirect
+    const robotsTxt = fs.readFileSync(path.join(tmpOut, 'robots.txt'), 'utf8');
+    assert.match(robotsTxt, /User-agent: AdsBot-Google[\s\S]*?Allow: \//);
+    assert.match(robotsTxt, /User-agent: Googlebot/);
+    assert.match(robotsTxt, /User-agent: Bingbot/);
+    assert.match(robotsTxt, /User-agent: Google-Extended/);
+    assert.match(robotsTxt, /User-agent: GPTBot/);
+    assert.match(robotsTxt, /User-agent: ChatGPT-User/);
+    assert.match(robotsTxt, /User-agent: OAI-SearchBot/);
+    assert.match(robotsTxt, /User-agent: PerplexityBot/);
+    assert.match(robotsTxt, /User-agent: ClaudeBot/);
+    assert.match(robotsTxt, /Disallow: \/api\//);
+    assert.match(robotsTxt, /Disallow: \/wp-json\//);
+    assert.doesNotMatch(robotsTxt, /^Disallow:\s*\/\s*$/m);
+    assert.match(robotsTxt, /Sitemap: https:\/\/newcitragrosir\.vercel\.app\/sitemap\.xml/);
+
+    const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
+    assert.match(sitemapXml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\/<\/loc>/);
+    assert.match(sitemapXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
+
+    const privacyHtml = fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8');
+    assert.match(privacyHtml, /<meta name="robots" content="noindex, nofollow">/);
+    assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\/">/);
+    assert.match(privacyHtml, /\+62 812-3234-2785/);
+    assert.match(privacyHtml, /CG-GA/);
+    assert.match(privacyHtml, /href="\/supplier-pakaian-dalam\/"/);
+
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel/vercel.json'), 'utf8'));
+    assert.equal(
+      vercelCfg.redirects.some((r) => r.source === '/' && r.destination === '/supplier-pakaian-dalam/' && r.statusCode === 308),
+      true,
+      'vercel.json must redirect / to /supplier-pakaian-dalam/ with 308',
+    );
+    assert.equal(
+      vercelCfg.rewrites.some((r) => r.source === '/kebijakan-privasi' && r.destination === '/kebijakan-privasi.html'),
+      true,
+      'vercel.json must rewrite /kebijakan-privasi to /kebijakan-privasi.html',
+    );
+    assert.equal(
+      vercelCfg.rewrites.some((r) => r.source === '/kebijakan-privasi/' && r.destination === '/kebijakan-privasi.html'),
+      true,
+      'vercel.json must rewrite /kebijakan-privasi/ to /kebijakan-privasi.html',
+    );
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }

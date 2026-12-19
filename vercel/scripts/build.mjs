@@ -119,6 +119,56 @@ function transformHtml(html, { origin, robots, consentMode }) {
   return out;
 }
 
+function resolveBuildDate(env) {
+  const custom = String(env.CGS_BUILD_DATE || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(custom)) return custom;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function buildRobotsTxt({ origin }) {
+  return [
+    '# Citra Grosir — Search & AI Crawler Policy',
+    'User-agent: AdsBot-Google',
+    'User-agent: AdsBot-Google-Mobile',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /wp-json/',
+    '',
+    'User-agent: Googlebot',
+    'User-agent: Bingbot',
+    'User-agent: Google-Extended',
+    'User-agent: GPTBot',
+    'User-agent: ChatGPT-User',
+    'User-agent: OAI-SearchBot',
+    'User-agent: PerplexityBot',
+    'User-agent: ClaudeBot',
+    'User-agent: Applebot-Extended',
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /wp-json/',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
+function buildSitemapXml({ origin, buildDate }) {
+  const urls = [
+    `${origin}/supplier-pakaian-dalam/`,
+    `${origin}/kebijakan-privasi/`,
+  ];
+  const entries = urls
+    .map((loc) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${buildDate}</lastmod>\n  </url>`)
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+}
+
 function resolveOrigin(env) {
   if (env.CGS_SITE_URL) return new URL(env.CGS_SITE_URL).origin;
   if (env.VERCEL_PROJECT_PRODUCTION_URL) {
@@ -139,6 +189,11 @@ export async function buildSite(options = {}) {
   const sharedSrcHtml = path.resolve(VERCEL_DIR, '../netlify/src/index.html');
   const srcHtmlPath = options.srcHtmlPath || (fs.existsSync(localSrcHtml) ? localSrcHtml : sharedSrcHtml);
 
+  const localPrivacyHtml = path.join(VERCEL_DIR, 'src/kebijakan-privasi.html');
+  const sharedPrivacyHtml = path.resolve(VERCEL_DIR, '../netlify/src/kebijakan-privasi.html');
+  const srcPrivacyHtmlPath =
+    options.srcPrivacyHtmlPath || (fs.existsSync(localPrivacyHtml) ? localPrivacyHtml : sharedPrivacyHtml);
+
   const localAssetsDir = path.join(VERCEL_DIR, 'src/assets');
   const sharedAssetsDir = path.resolve(VERCEL_DIR, '../netlify/src/assets');
   const wpAssetsDir = path.resolve(VERCEL_DIR, '../wordpress/citra-grosir/assets');
@@ -153,6 +208,7 @@ export async function buildSite(options = {}) {
   const outDir = options.outDir || path.join(VERCEL_DIR, 'dist');
   const origin = resolveOrigin(env);
   const robots = resolveRobots(env.CGS_ROBOTS);
+  const buildDate = resolveBuildDate(env);
   const consentMode = ['standalone', 'external', 'disabled'].includes(env.CGS_CONSENT_MODE)
     ? env.CGS_CONSENT_MODE
     : 'standalone';
@@ -163,6 +219,15 @@ export async function buildSite(options = {}) {
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(outDir, 'index.html'), builtHtml, 'utf8');
+
+  if (fs.existsSync(srcPrivacyHtmlPath)) {
+    const privacySourceHtml = fs.readFileSync(srcPrivacyHtmlPath, 'utf8');
+    const builtPrivacyHtml = transformHtml(privacySourceHtml, { origin, robots, consentMode });
+    fs.writeFileSync(path.join(outDir, 'kebijakan-privasi.html'), builtPrivacyHtml, 'utf8');
+  }
+
+  fs.writeFileSync(path.join(outDir, 'robots.txt'), buildRobotsTxt({ origin }), 'utf8');
+  fs.writeFileSync(path.join(outDir, 'sitemap.xml'), buildSitemapXml({ origin, buildDate }), 'utf8');
 
   for (const entry of PUBLIC_ASSETS) {
     const src = path.join(assetsSourceDir, entry);
