@@ -392,14 +392,12 @@ test('end-to-end Vercel Functions /handoff -> /handoffs -> /reconcile match Code
   assert.equal(attr.match.gclid, 'EAIaIQobChMI_test_click_1');
 });
 
-test('POST /handoff responds well below landing.js 2500ms timeout under cross-region Blob RTT', async () => {
-  const store = createMockBlobStore({ getMs: 220, putMs: 620 });
-  const bgTasks = [];
+test('POST /handoff persists durably before returning 200 without waitUntil (same-region iad1 latency)', async () => {
+  const store = createMockBlobStore({ getMs: 30, putMs: 50 });
   const handoff = createHandoffHandler({
     getStore: () => store,
     now: () => 1797580000,
     env: TEST_ENV,
-    waitUntil: (promise) => bgTasks.push(promise),
   });
   const handoffs = createHandoffsHandler({
     getStore: () => store,
@@ -432,10 +430,9 @@ test('POST /handoff responds well below landing.js 2500ms timeout under cross-re
   const body = await res.json();
   assert.equal(body.reference_code, 'CG-GA260001');
   assert.match(decodeURIComponent(body.wa_url), /Kode Referensi: CG-GA260001/);
-  assert.ok(elapsedMs < 1500, `Expected POST /handoff < 1500ms (landing.js aborts at 2500ms), got ${Math.round(elapsedMs)}ms`);
+  assert.ok(elapsedMs < 800, `Expected synchronous POST /handoff < 800ms, got ${Math.round(elapsedMs)}ms`);
 
-  await Promise.all(bgTasks);
-
+  // Must be immediately visible in GET /handoffs with zero background waitUntil flush
   const syncRes = await handoffs(
     new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoffs?after_change_id=0&limit=10', {
       method: 'GET',
@@ -446,6 +443,151 @@ test('POST /handoff responds well below landing.js 2500ms timeout under cross-re
   assert.equal(syncBody.data.length, 1);
   assert.equal(syncBody.data[0].reference_code, 'CG-GA260001');
   assert.equal(syncBody.data[0].gclid, 'EAIaIQobChMI_fast_click');
+});
+
+test('Task P2: POST /handoff fails with 503 on Blob write error, shares 1 code for parallel same-token clicks, enforces parallel rate limit, and requires >=32-char salt', async () => {
+  // 1. Blob write failure on ref/ or evt/ must return 503 (never leak orphan CG-GA code)
+  const baseStore = createMockBlobStore();
+  const failingStore = {
+    ...baseStore,
+    async setJSON(key, value, opts) {
+      if (key.startsWith('evt/')) {
+        throw new Error('simulated_blob_write_failure');
+      }
+      return baseStore.setJSON(key, value, opts);
+    },
+  };
+  const failingHandoff = createHandoffHandler({
+    getStore: () => failingStore,
+    now: () => 1797580000,
+    env: TEST_ENV,
+  });
+  const failRes = await failingHandoff(
+    new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+      method: 'POST',
+      headers: {
+        origin: 'https://lp-citra-grosir.vercel.app',
+        'x-real-ip': '203.0.113.1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        request_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        token: 'a'.repeat(64),
+        cta_context: 'final_cta',
+        landing_path: '/supplier-pakaian-dalam/',
+        consent: { storage: true, advertising: true, version: 'draft-1' },
+        click: { gclid: 'gclid_fail', gbraid: '', wbraid: '' },
+      }),
+    }),
+  );
+  assert.equal(failRes.status, 503);
+  const failJson = await failRes.json();
+  assert.equal(failJson.reference_code, undefined);
+
+  // 2. Concurrent clicks with the SAME brand-new browser token MUST share exactly 1 CG-GA code
+  const sharedTokenStore = createMockBlobStore();
+  const sharedHandoff = createHandoffHandler({
+    getStore: () => sharedTokenStore,
+    now: () => 1797580000,
+    env: TEST_ENV,
+  });
+  const sharedHandoffs = createHandoffsHandler({
+    getStore: () => sharedTokenStore,
+    now: () => 1797580000,
+    env: TEST_ENV,
+  });
+  const sameToken = 'b'.repeat(64);
+  const sameTokenBodies = await Promise.all(
+    Array.from({ length: 5 }, (_, idx) =>
+      sharedHandoff(
+        new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+          method: 'POST',
+          headers: {
+            origin: 'https://lp-citra-grosir.vercel.app',
+            'x-real-ip': '203.0.113.55',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: `bbbbbbb${idx}-bbbb-4bbb-8bbb-bbbbbbbbbbbb`,
+            token: sameToken,
+            cta_context: 'header',
+            landing_path: '/supplier-pakaian-dalam/',
+            consent: { storage: true, advertising: true, version: 'draft-1' },
+            click: { gclid: 'gclid_same_tok', gbraid: '', wbraid: '' },
+          }),
+        }),
+      ).then((r) => r.json()),
+    ),
+  );
+  assert.deepEqual(new Set(sameTokenBodies.map((b) => b.reference_code)), new Set(['CG-GA260001']));
+  const sharedSync = await (
+    await sharedHandoffs(
+      new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoffs?after_change_id=0&limit=10', {
+        method: 'GET',
+        headers: { authorization: `Bearer ${TEST_ENV.CGS_SYNC_SECRET}` },
+      }),
+    )
+  ).json();
+  assert.equal(sharedSync.data.length, 5);
+  assert.equal(sharedSync.last_change_id, 5);
+
+  // 3. Parallel burst of 35 requests from one IP enforces 30 x 200 and 5 x 429
+  const burstStore = createMockBlobStore();
+  const burstHandoff = createHandoffHandler({
+    getStore: () => burstStore,
+    now: () => 1797580000,
+    env: TEST_ENV,
+  });
+  const statuses = await Promise.all(
+    Array.from({ length: 35 }, (_, idx) =>
+      burstHandoff(
+        new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+          method: 'POST',
+          headers: {
+            origin: 'https://lp-citra-grosir.vercel.app',
+            'x-real-ip': '203.0.113.99',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: `cccccccc-cccc-4ccc-8ccc-${String(idx).padStart(12, '0')}`,
+            token: idx.toString(16).padStart(64, 'c'),
+            cta_context: 'final_cta',
+            landing_path: '/supplier-pakaian-dalam/',
+            consent: { storage: false, advertising: false, version: 'draft-1' },
+            click: { gclid: '', gbraid: '', wbraid: '' },
+          }),
+        }),
+      ).then((r) => r.status),
+    ),
+  );
+  assert.equal(statuses.filter((s) => s === 200).length, 30);
+  assert.equal(statuses.filter((s) => s === 429).length, 5);
+
+  // 4. Short salt (< 32 chars) must fail safe with 503 matching verifySyncSecret min length
+  const shortSaltHandoff = createHandoffHandler({
+    getStore: () => createMockBlobStore(),
+    now: () => 1797580000,
+    env: { ...TEST_ENV, CGS_AUTH_SALT: 'short-16-char-xx' },
+  });
+  const shortSaltRes = await shortSaltHandoff(
+    new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+      method: 'POST',
+      headers: {
+        origin: 'https://lp-citra-grosir.vercel.app',
+        'x-real-ip': '203.0.113.88',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        request_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        token: '',
+        cta_context: 'final_cta',
+        landing_path: '/supplier-pakaian-dalam/',
+        consent: { storage: false, advertising: false, version: 'draft-1' },
+        click: { gclid: '', gbraid: '', wbraid: '' },
+      }),
+    }),
+  );
+  assert.equal(shortSaltRes.status, 503);
 });
 
 test('buildSite enforces AGENTS.md image priority rules and copies optional assets/images/', async () => {
