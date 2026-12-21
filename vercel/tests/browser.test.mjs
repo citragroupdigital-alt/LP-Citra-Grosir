@@ -370,6 +370,25 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
+          orderH2: document.querySelector('#cgs-order-title')?.textContent.trim(),
+          stepsOk: (() => {
+            const cards = Array.from(document.querySelectorAll('.cgs-step-card'));
+            if (cards.length !== 5) return false;
+            const titles = cards.map((c) => c.querySelector('h3')?.textContent.trim());
+            const nums = cards.map((c) => c.querySelector('.cgs-step-num')?.textContent.trim());
+            if (nums.join(',') !== '01,02,03,04,05') return false;
+            if (titles[3] !== 'Pembayaran') return false;
+            const rects = cards.map((c) => c.getBoundingClientRect());
+            if (window.innerWidth >= 1024) {
+              // Opsi B: all 5 step cards must sit on 1 horizontal row on Desktop
+              return rects.every((r) => Math.abs(r.top - rects[0].top) <= 2);
+            }
+            if (window.innerWidth <= 768) {
+              // Mobile: stacked 1 column (each card strictly below the previous)
+              return rects.every((r, i) => i === 0 || r.top >= rects[i - 1].bottom - 1);
+            }
+            return true;
+          })(),
           productsH2: document.querySelector('#cgs-products-title')?.innerText.replace(/\\s+/g, ' ').trim(),
           faqH2: document.querySelector('#cgs-faq-title')?.textContent.trim(),
           eyebrows: document.querySelectorAll('.cgs-eyebrow').length,
@@ -421,7 +440,9 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       assert.equal(view.proofThumbnailOpensModalOk, true, `Clicking proof thumbnail must open lightbox with zoom-in cursor and focus on Tutup at ${width}px`);
       assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
-      assert.equal(view.heroH1, 'Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko');
+      assert.equal(view.heroH1, 'Supplier Pakaian Dalam, Kaos Kaki, dan Handuk untuk Reseller & Toko');
+      assert.equal(view.orderH2, 'Lima Langkah Mudah Kulakan Grosir');
+      assert.equal(view.stepsOk, true, `5 order steps (01..05 with Pembayaran) must render 1-row on desktop >=1024px and stacked on mobile <=768px at ${width}px`);
       assert.equal(view.productsH2, 'Pilihan Produk untuk Kebutuhan Toko Anda');
       assert.equal(view.faqH2, 'Informasi Penting sebelum Mulai Kulakan');
       assert.equal(view.eyebrows, 0, `All 9 eyebrow texts must stay removed at ${width}px`);

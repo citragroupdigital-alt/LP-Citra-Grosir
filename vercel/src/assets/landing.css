@@ -665,25 +665,35 @@ body.cgs-page {
   color: var(--cgs-text-muted);
 }
 
-/* S07: Order Steps */
+/* S07: Order Steps (Opsi B: 5-column single row on Desktop >= 1024px) */
 .cgs-steps-grid {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .cgs-step-card {
   background: #ffffff;
   border: 1px solid var(--cgs-border);
   border-radius: var(--cgs-radius-md);
-  padding: 24px;
+  padding: 20px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-shadow: var(--cgs-shadow-sm);
+}
+
+@media (max-width: 1180px) and (min-width: 1024px) {
+  .cgs-steps-grid {
+    gap: 12px;
+  }
+
+  .cgs-step-card {
+    padding: 18px 14px;
+  }
 }
 
 .cgs-step-top {
@@ -1451,6 +1461,13 @@ body.cgs-page {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .cgs-step-card:last-child {
+    grid-column: 1 / -1;
+    max-width: calc(50% - 8px);
+    width: 100%;
+    justify-self: center;
+  }
+
   .cgs-about-grid {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
@@ -1659,6 +1676,11 @@ body.cgs-page {
   .cgs-usp-grid,
   .cgs-steps-grid {
     grid-template-columns: 1fr;
+  }
+
+  .cgs-step-card:last-child {
+    grid-column: auto;
+    max-width: none;
   }
 
   .cgs-about-grid {

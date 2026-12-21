@@ -168,6 +168,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(llmsTxt, /70\.000\+/);
     assert.match(llmsTxt, /2\.000\+/);
     assert.match(llmsTxt, /40\.000\+/);
+    assert.match(llmsTxt, /5 langkah kulakan/);
     assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
     assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/llms-full\.txt/);
     assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\//);
@@ -175,6 +176,8 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
 
     const llmsFullTxt = fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8');
     assert.match(llmsFullTxt, /^# Citra Grosir/);
+    assert.match(llmsFullTxt, /## 5\. Lima Langkah Mudah Kulakan Grosir/);
+    assert.match(llmsFullTxt, /4\. \*\*Pembayaran:\*\*/);
     assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
     for (const city of ['Banyuwangi', 'Cilacap', 'Denpasar']) {
       assert.equal(llmsFullTxt.includes(city), true, `llms-full.txt must include verified shipment summary for ${city}`);
