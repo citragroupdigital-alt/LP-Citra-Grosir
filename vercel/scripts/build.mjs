@@ -8,7 +8,7 @@ import {
   buildSitemapXml,
   buildLlmsTxt,
   buildLlmsFullTxt,
-} from '../../netlify/scripts/seo-files.mjs';
+} from './seo-files.mjs';
 
 const VERCEL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_ORIGIN = 'https://citragrosir.com';
@@ -150,25 +150,9 @@ function resolveOrigin(env) {
  */
 export async function buildSite(options = {}) {
   const env = options.env || process.env;
-  const localSrcHtml = path.join(VERCEL_DIR, 'src/index.html');
-  const sharedSrcHtml = path.resolve(VERCEL_DIR, '../netlify/src/index.html');
-  const srcHtmlPath = options.srcHtmlPath || (fs.existsSync(localSrcHtml) ? localSrcHtml : sharedSrcHtml);
-
-  const localPrivacyHtml = path.join(VERCEL_DIR, 'src/kebijakan-privasi.html');
-  const sharedPrivacyHtml = path.resolve(VERCEL_DIR, '../netlify/src/kebijakan-privasi.html');
-  const srcPrivacyHtmlPath =
-    options.srcPrivacyHtmlPath || (fs.existsSync(localPrivacyHtml) ? localPrivacyHtml : sharedPrivacyHtml);
-
-  const localAssetsDir = path.join(VERCEL_DIR, 'src/assets');
-  const sharedAssetsDir = path.resolve(VERCEL_DIR, '../netlify/src/assets');
-  const wpAssetsDir = path.resolve(VERCEL_DIR, '../wordpress/citra-grosir/assets');
-  const assetsSourceDir =
-    options.assetsSourceDir ||
-    (fs.existsSync(localAssetsDir)
-      ? localAssetsDir
-      : fs.existsSync(sharedAssetsDir)
-        ? sharedAssetsDir
-        : wpAssetsDir);
+  const srcHtmlPath = options.srcHtmlPath || path.join(VERCEL_DIR, 'src/index.html');
+  const srcPrivacyHtmlPath = options.srcPrivacyHtmlPath || path.join(VERCEL_DIR, 'src/kebijakan-privasi.html');
+  const assetsSourceDir = options.assetsSourceDir || path.join(VERCEL_DIR, 'src/assets');
 
   const outDir = options.outDir || path.join(VERCEL_DIR, 'dist');
   const origin = resolveOrigin(env);

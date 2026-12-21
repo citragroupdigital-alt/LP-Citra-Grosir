@@ -455,11 +455,11 @@ test('buildSite enforces AGENTS.md image priority rules and copies optional asse
     const srcAssets = path.join(tmpRoot, 'assets');
     const outDir = path.join(tmpRoot, 'dist');
 
-    fs.cpSync(path.join(REPO_ROOT, 'netlify/src/assets'), srcAssets, { recursive: true });
+    fs.cpSync(path.join(REPO_ROOT, 'vercel/src/assets'), srcAssets, { recursive: true });
     fs.mkdirSync(path.join(srcAssets, 'images'), { recursive: true });
     fs.writeFileSync(path.join(srcAssets, 'images/hero.webp'), 'stub-webp');
 
-    const baseHtml = fs.readFileSync(path.join(REPO_ROOT, 'netlify/src/index.html'), 'utf8');
+    const baseHtml = fs.readFileSync(path.join(REPO_ROOT, 'vercel/src/index.html'), 'utf8');
     // Intentionally inject misconfigured attributes to verify build-time enforcement
     const withImages = baseHtml
       .replace(
@@ -553,6 +553,18 @@ test('Task G4: buildSite enforces AEO 40-60w FAQ sync, OfferCatalog DOM sync, an
     }
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
+test('Task P1: vercel/ runtime and build code has zero dependencies on netlify/', () => {
+  const dirs = ['vercel/scripts', 'vercel/api', 'vercel/lib'];
+  for (const relDir of dirs) {
+    const absDir = path.join(REPO_ROOT, relDir);
+    for (const file of fs.readdirSync(absDir)) {
+      if (!file.endsWith('.mjs')) continue;
+      const content = fs.readFileSync(path.join(absDir, file), 'utf8');
+      assert.doesNotMatch(content, /\.\.\/netlify\b|@netlify\//, `${relDir}/${file} must not depend on netlify/`);
+    }
   }
 });
 
