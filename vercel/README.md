@@ -36,3 +36,8 @@ Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scrip
 npm --prefix vercel test
 npm --prefix vercel run build
 ```
+
+## Arsip Non-Aktif (Jangan Dihapus Tanpa Cek Token)
+- **Blob Store Lama (`sin1`):** `citra-grosir-handoffs` (`store_XrlQECmaj6z37tgH`, region `sin1`, `private`, `25` blob uji awal, `3.744 B`) — status **diarsipkan / tidak dipakai kode**.
+- **Env Var Arsip:** `BLOB_READ_WRITE_TOKEN_SIN1_UNUSED` (ID: `DasauTsGm4blBNGK`) — **tidak dibaca runtime**. Sengaja disimpan sebagai arsip dan **tidak dihapus** karena kedua store (`sin1` dan `iad1`) sama-sama tercatat mereferensikan nama env var `BLOB_READ_WRITE_TOKEN` di metadata Vercel; penghapusan paksa berisiko mengganggu store aktif `citra-grosir-handoffs-iad1` (`store_bh3TIbeS15XsAyxL`, `lhqxDigwLKdjAH8Z`).
+- **Arsip Kode `netlify/`:** Folder lokal & repo sudah dihapus pada commit `37b2377`, namun seluruh isinya tetap tersimpan aman di riwayat Git pada commit `49ae5f5`.
