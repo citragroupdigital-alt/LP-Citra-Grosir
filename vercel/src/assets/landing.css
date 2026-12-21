@@ -1662,11 +1662,6 @@ body.cgs-page {
     gap: 16px;
   }
 
-  .cgs-stat-item {
-    text-align: left;
-    padding: 8px 0;
-  }
-
   .cgs-stat-item + .cgs-stat-item {
     border-left: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.24);

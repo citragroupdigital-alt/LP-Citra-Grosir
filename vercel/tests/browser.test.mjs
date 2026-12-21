@@ -305,7 +305,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
               getComputedStyle(aboutHead).textAlign === expected &&
               getComputedStyle(faqIntro).textAlign === expected &&
               getComputedStyle(uspHead).textAlign === expected &&
-              (window.innerWidth <= 768 ? getComputedStyle(statItem).textAlign === 'left' : true) &&
+              getComputedStyle(statItem).textAlign === 'center' &&
               getComputedStyle(finalSec).textAlign === 'center' &&
               getComputedStyle(finalInner).alignItems === 'center' &&
               copyRect.width <= 641 &&
