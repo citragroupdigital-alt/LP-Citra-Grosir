@@ -699,3 +699,35 @@ test('Task P1: vercel/ runtime and build code has zero dependencies on netlify/'
   }
 });
 
+test('Task P4: llms-full.txt derives sections from <main> and compressed WebPs stay lightweight', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-p4-'));
+  try {
+    const mutatedHtml = fs
+      .readFileSync(path.join(REPO_ROOT, 'vercel/src/index.html'), 'utf8')
+      .replace('<strong>70.000+</strong>', '<strong>75.000+</strong>')
+      .replaceAll('Banyuwangi', 'Malang')
+      .replace('Kualitas Produk', 'Kualitas Terkurasi');
+    const srcHtmlPath = path.join(tmpRoot, 'index.html');
+    const outDir = path.join(tmpRoot, 'dist');
+    fs.writeFileSync(srcHtmlPath, mutatedHtml, 'utf8');
+
+    await buildSite({ srcHtmlPath, outDir, env: { CGS_BUILD_DATE: '2026-12-21' } });
+    const full = fs.readFileSync(path.join(outDir, 'llms-full.txt'), 'utf8');
+    assert.match(full, /\*\*75\.000\+\*\* Produk Terjual/);
+    assert.match(full, /- \*\*Kualitas Terkurasi:\*\*/);
+    assert.match(full, /Malang/);
+    assert.doesNotMatch(full, /Banyuwangi/);
+    assert.match(full, /Contoh: Katalog grosir Bra Wanita La Paris 5588 di Citra Grosir\./);
+    assert.doesNotMatch(full, /\bRp\.?\s*\d/i);
+
+    const imgDir = path.join(REPO_ROOT, 'vercel/src/assets/images');
+    const total3 =
+      fs.statSync(path.join(imgDir, 'gudang-stok.webp')).size +
+      fs.statSync(path.join(imgDir, 'produk-sarung-tangan.webp')).size +
+      fs.statSync(path.join(imgDir, 'produk-handuk.webp')).size;
+    assert.ok(total3 < 195000, `Expected 3 compressed WebPs < 195 KB, got ${total3} bytes`);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+

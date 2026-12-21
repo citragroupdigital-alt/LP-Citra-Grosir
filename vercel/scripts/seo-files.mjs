@@ -119,22 +119,92 @@ function extractGraphNodes(sourceHtml) {
   }
 }
 
+const HTML_ENTITIES = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&nbsp;': ' ',
+  '&ldquo;': '“',
+  '&rdquo;': '”',
+};
+
+function htmlText(fragment) {
+  return String(fragment || '')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(?:amp|lt|gt|quot|#39|apos|nbsp|ldquo|rdquo);/gi, (m) => HTML_ENTITIES[m.toLowerCase()] || m)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractMainSections(sourceHtml) {
+  const main = String(sourceHtml || '').match(/<main\b[\s\S]*?<\/main>/i)?.[0] || '';
+  const aboutBody = main.match(/<div class="cgs-about-body">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const profileParagraphs = Array.from(aboutBody.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi), (m) => htmlText(m[1])).filter(Boolean);
+
+  const statsList = main.match(/<ul class="cgs-stats-grid"[^>]*>([\s\S]*?)<\/ul>/i)?.[1] || '';
+  const stats = Array.from(
+    statsList.matchAll(/<li\b[^>]*>[\s\S]*?<strong>([\s\S]*?)<\/strong>[\s\S]*?<span>([\s\S]*?)<\/span>/gi),
+    (m) => {
+      const label = htmlText(m[2]).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+      return `**${htmlText(m[1])}** ${label}`;
+    },
+  );
+
+  const uspItems = Array.from(
+    main.matchAll(/<article class="cgs-usp-card">[\s\S]*?<h3>([\s\S]*?)<\/h3>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/gi),
+    (m) => ({ title: htmlText(m[1]), body: htmlText(m[2]) }),
+  );
+
+  const productAlts = new Map(
+    Array.from(
+      main.matchAll(/<article class="cgs-product-card"[\s\S]*?<img\b[^>]*alt="([^"]*)"[\s\S]*?<h3>([\s\S]*?)<\/h3>/gi),
+      (m) => [htmlText(m[2]), htmlText(m[1])],
+    ),
+  );
+
+  const steps = Array.from(
+    main.matchAll(/<li class="cgs-step-card">[\s\S]*?<h3>([\s\S]*?)<\/h3>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/gi),
+    (m) => ({ title: htmlText(m[1]), body: htmlText(m[2]) }),
+  );
+
+  const proofs = Array.from(
+    main.matchAll(/<article class="cgs-proof-card"[\s\S]*?<\/article>/gi),
+    (m) => {
+      const rows = Array.from(
+        m[0].matchAll(/<div class="cgs-proof-meta-row">[\s\S]*?<dt>([\s\S]*?)<\/dt>[\s\S]*?<dd>([\s\S]*?)<\/dd>/gi),
+        (r) => [htmlText(r[1]).toLowerCase(), htmlText(r[2])],
+      );
+      const map = Object.fromEntries(rows);
+      return { date: map.tanggal || '', product: map.produk || '' };
+    },
+  ).filter((p) => p.date && p.product);
+
+  return { profileParagraphs, stats, uspItems, productAlts, steps, proofs };
+}
+
 export function buildLlmsFullTxt({ origin, buildDate, sourceHtml }) {
   const { categories, faqs } = extractGraphNodes(sourceHtml);
-
-  const seriesHints = {
-    'Bra Wanita': 'Contoh katalog: Bra Wanita La Paris 5588.',
-    'Celana Dalam Pria': 'Contoh katalog: Boxer La Paris BXR W003 aneka warna.',
-    'Celana Dalam Wanita': 'Contoh katalog: Yutind SA-20 ukuran M, L, XL, 3L.',
-    'Kaos Kaki': 'Contoh katalog: Kaos Kaki kasual Supersocks KK FM 116-2602.',
-    Handuk: 'Contoh katalog: Handuk katun Beries 30x70 berbagai pilihan warna.',
-    'Sarung Tangan': 'Contoh katalog: Sarung Tangan FG 805-3A aneka warna.',
-  };
+  const { profileParagraphs, stats, uspItems, productAlts, steps, proofs } = extractMainSections(sourceHtml);
 
   const categoryLines = categories.map((cat, idx) => {
-    const hint = seriesHints[cat.name] ? ` ${seriesHints[cat.name]}` : '';
+    const alt = productAlts.get(cat.name);
+    const hint = alt ? ` Contoh: ${alt}.` : '';
     return `${idx + 1}. **${cat.name}:** ${cat.description}${hint}`;
   });
+
+  const statLines = [
+    ...stats.map((s) => `- ${s}`),
+    '- **1 Lusin (12 pcs)** Minimum Pemesanan Grosir',
+    `- **${categories.length} Kategori** Produk Harian dalam Satu Alur Pemesanan`,
+  ];
+
+  const uspLines = uspItems.map((item) => `- **${item.title}:** ${item.body}`);
+  const stepLines = steps.map((step, idx) => `${idx + 1}. **${step.title}:** ${step.body}`);
+  const proofLines = proofs.map((p) => `- **${p.date}:** ${p.product}.`);
 
   const faqLines = faqs.flatMap((qa, idx) => [
     `### ${idx + 1}. ${qa.question}`,
@@ -153,24 +223,16 @@ export function buildLlmsFullTxt({ origin, buildDate, sourceHtml }) {
     '',
     '## 1. Profil & Positioning B2B',
     '',
-    'Citra Grosir Surabaya adalah pusat grosir pakaian dalam dan distributor kaos kaki untuk reseller, agen, serta pemilik toko di seluruh Indonesia. Dipercaya lewat **70.000+ produk terjual**, **2.000+ mitra reseller**, dan **40.000+ pelanggan puas**, kami menyediakan stok harian lengkap mulai dari bra, celana dalam pria & wanita, kaos kaki, handuk, hingga sarung tangan.',
-    '',
-    'Pembelian grosir cukup mulai **1 lusin (12 pcs)** dengan pengiriman ekspedisi reguler maupun kargo dari Surabaya ke seluruh Indonesia bersama tim Customer Service resmi. Halaman ini dirancang khusus untuk konsultasi katalog B2B tanpa keranjang belanja publik atau harga eceran terbuka demi menjaga struktur margin jual kembali mitra reseller dan pemilik toko.',
+    ...profileParagraphs.flatMap((p) => [p, '']),
+    'Halaman ini dirancang khusus untuk konsultasi katalog B2B tanpa keranjang belanja publik atau harga eceran terbuka demi menjaga struktur margin jual kembali mitra reseller dan pemilik toko.',
     '',
     '## 2. Statistik Tervalidasi',
     '',
-    '- **70.000+** Produk Terjual',
-    '- **2.000+** Mitra Reseller',
-    '- **40.000+** Pelanggan Puas',
-    '- **1 Lusin (12 pcs)** Minimum Pemesanan Grosir',
-    '- **6 Kategori** Produk Harian dalam Satu Alur Pemesanan',
+    ...statLines,
     '',
     '## 3. Alasan Mitra Memilih Citra Grosir',
     '',
-    '- **Kualitas Produk:** Pilihan pakaian dalam dan pelengkap stok usaha yang diseleksi untuk menjaga kepuasan pelanggan toko.',
-    '- **Harga Grosir:** Skema harga grosir dan distributor untuk reseller, agen, dan pemilik toko mulai dari 1 lusin (12 pcs).',
-    '- **Pilihan Pengiriman:** Dukungan pengiriman ke berbagai wilayah Indonesia dengan pilihan ekspedisi reguler dan kargo yang dikonfirmasi bersama CS.',
-    '- **Layanan Customer Service:** Tim Customer Service resmi siap membantu permintaan katalog, cek ketersediaan stok, dan rincian pemesanan via WhatsApp.',
+    ...uspLines,
     '',
     '## 4. Enam Kategori Produk Grosir',
     '',
@@ -178,16 +240,11 @@ export function buildLlmsFullTxt({ origin, buildDate, sourceHtml }) {
     '',
     '## 5. Empat Langkah Mudah Kulakan Grosir',
     '',
-    '1. **Minta Katalog Grosir:** Hubungi WhatsApp Customer Service resmi Citra Grosir (+62 812-3234-2785) untuk mendapatkan katalog produk dan informasi harga grosir terbaru.',
-    '2. **Pilih Produk:** Tentukan kategori produk, model, dan jumlah pesanan sesuai kebutuhan stok toko mulai dari minimum order 1 lusin (12 pcs).',
-    '3. **Konfirmasi Pesanan:** Pastikan rincian barang, ketersediaan stok, estimasi ongkos kirim, dan konfirmasi pembayaran langsung bersama tim CS resmi.',
-    '4. **Pengiriman Barang:** Pesanan dikemas secara rapi dan dikirim ke alamat tujuan menggunakan pilihan ekspedisi atau kargo yang telah disepakati.',
+    ...stepLines,
     '',
     '## 6. Dokumentasi Transaksi Grosir Nyata (Identitas & Nominal Disensor)',
     '',
-    '- **13 November 2026:** Handuk Grosir — 8 Lusin (Pengiriman tujuan Banyuwangi).',
-    '- **09 November 2026:** Handuk & Sapu Tangan Grosir — 5 Lusin (Pengiriman tujuan Cilacap).',
-    '- **03 November 2026:** Bra Wanita La Paris — 10 Lusin (Pengiriman tujuan Denpasar).',
+    ...proofLines,
     '',
     '## 7. Pertanyaan Umum (FAQ)',
     '',
