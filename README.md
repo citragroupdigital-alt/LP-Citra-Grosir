@@ -48,35 +48,33 @@ flowchart LR
 ### Frontend & SEO / AEO / GEO
 - **HTML5 Semantik & Modern Web UI:** Native `<dialog closedby="any">` (dengan fallback JS ringan) untuk modal privasi & lightbox bukti transaksi, serta native `<details>`/`<summary>` untuk akordeon FAQ.
 - **CSS3 Scoped (`.cgs-*`):** Desain terisolasi berbasis token warna brand Citra Grosir (`#BF1E2E`), grid responsif desktop, CSS `scroll-snap-type: x mandatory` carousel untuk tablet/mobile, dan tipografi responsif.
-- **Vanilla JavaScript (`landing.js`):** Tanpa dependensi framework atau tag pihak ketiga; menggunakan `IntersectionObserver` untuk *Sticky Mobile CTA* dan `AbortController` (timeout 2,5 detik) untuk handoff WhatsApp.
-- **Tipografi Lokal:** Bundel mandiri **Poppins WOFF2** (`400`, `500`, `600`, `700`) dengan `font-display: swap` tanpa request ke Google Fonts eksternal.
-- **SEO, AEO & GEO Terisolasi:** Cakupan 19 keyword B2B pakaian dalam & kaos kaki, *self-contained answer blocks* (40–60 kata), OpenGraph/Twitter Cards, serta Structured Data **JSON-LD `@graph`** (`Organization`/`WholesaleStore`, `WebPage`, `BreadcrumbList`, `OfferCatalog`, `FAQPage`).
+- **Vanilla JavaScript (`landing.js`):** Tanpa dependensi framework atau tag pihak ketiga; menggunakan native `loading="lazy"` + shimmer cleanup, `AbortController` (timeout 2,5 detik) untuk handoff WhatsApp, dan tanpa `opacity: 0` lazy gate.
+- **Tipografi Lokal:** Bundel mandiri **Poppins WOFF2** (`400`, `500`, `600`, `700`) dengan `<link rel="preload" crossorigin>` + `@font-face 'Poppins Fallback'` ber-metrik (`CLS = 0`) tanpa request ke Google Fonts eksternal.
+- **SEO, AEO & GEO Terisolasi:** Cakupan 28 keyword B2B pakaian dalam & kaos kaki, *self-contained answer blocks* (40–60 kata), `/kebijakan-privasi/` mandiri, `/robots.txt`, `/sitemap.xml`, `/llms.txt`, single-source `/llms-full.txt` dari `<main>`, OpenGraph banner `1200×630`, serta Structured Data **JSON-LD `@graph`** (`Organization`/`WholesaleStore`, `WebPage`, `BreadcrumbList`, `OfferCatalog`, `FAQPage`). `CGS_ROBOTS=noindex` dikunci hingga cutover domain utama.
 
-### Opsi Backend 1 — WordPress Plugin (`wordpress/citra-grosir/`)
-- **Runtime:** PHP `7.4+` / `8.x`, WordPress `6.4+`.
-- **Isolasi Halaman:** Shortcode `[citra_grosir]` dengan template mandiri dan penonaktifan bedah metadata Rank Math PRO / Yoast khusus pada `/supplier-pakaian-dalam/` (tanpa mengganggu tema Jupiter atau halaman situs lain).
-- **Database:** 4 tabel MySQL **InnoDB** (`{prefix}cgs_references`, `cgs_events`, `cgs_sequences`, `cgs_limits`) dengan transaksi atomik, `GET_LOCK`, dan cron retensi data (maks. 180 hari).
-- **REST API & Keamanan:** `/wp-json/citra-handoff/v1/{handoff,handoffs,reconcile}` dengan header `Cache-Control: private, no-store, max-age=0`, validasi same-origin, rate-limiting per IP/menit, dan Sync Secret tersimpan sebagai hash (`password_hash`) di WP Admin.
+### Target Deploy Aktif — Vercel (`vercel/`, 100% Mandiri)
+- **URL Produksi:** `https://newcitragrosir.vercel.app/supplier-pakaian-dalam/` (root `/` dan subdomain lama `lp-citra-grosir.vercel.app` redirect `308` dengan parameter `?gclid=` tetap terjaga).
+- **Runtime:** **Vercel Functions (Node.js Fluid Compute)**, ES Modules, tanpa dependensi ke folder luar.
+- **Storage:** **Vercel Private Blob (`@vercel/blob`)** di region **`iad1`** (se-region dengan Functions) dengan *optimistic concurrency control* (`etag` / `onlyIfMatch`) untuk penulisan sinkron `ref/`, `evt/`, `req/`, `ratelimit/` (sebelum alokasi), serta klaim atomik kode `CG-GA{YY}{NNNN}` + token 24 jam di `state/allocator`.
+- **Kompatibilitas Kontrak:** Rewrites di `vercel/vercel.json` mempertahankan rute `/wp-json/citra-handoff/v1/{handoff,handoffs,reconcile}` tanpa HTTP redirect agar langsung kompatibel dengan `landing.js` dan `apps-script/Code.gs`.
 
-### Opsi Backend 2 — Serverless Netlify Edition (`netlify/`)
-- **Runtime:** Node.js `24.x` (ES Modules) + **Netlify Functions v2**.
-- **Storage:** **Netlify Blobs** (`@netlify/blobs`, `consistency: 'strong'`) dengan *optimistic concurrency control* (`etag` / `onlyIfMatch`) untuk penomoran atomik `CG-GA{YY}{NNNN}`, idempotency `request_id`, reuse token 24 jam, dan rate limit.
-- **Kompatibilitas Kontrak:** Internal proxy rewrites (`status = 200` di `netlify.toml`) mempertahankan rute `/wp-json/citra-handoff/v1/*` tanpa HTTP redirect sehingga langsung kompatibel dengan `landing.js` dan `apps-script/Code.gs`.
+### Arsip Plugin WordPress (`wordpress/citra-grosir/`)
+- **Runtime:** PHP `7.4+` / `8.x`, WordPress `6.4+` (tetap disimpan sebagai alternatif integrasi WP dengan 4 tabel InnoDB `{prefix}cgs_*`, isolasi shortcode `[citra_grosir]`, dan penonaktifan meta Rank Math PRO / Yoast khusus pada `/supplier-pakaian-dalam/`).
 
 ### Offline Attribution & QA Automation
 - **Google Sheets & Apps Script:** `apps-script/Code.gs` + master workbook 6-tab `deliverables/CitraGrosir-Offline-Conversion-v1.xlsx` (`Upload`, `Closing`, `Klik WA`, `Panduan`, `Ringkasan`, `Pengaturan`).
 - **Automated Testing:**
-  - PHP CLI unit & API permission tests (`tests/domain.php`, `tests/api.php`).
-  - Node.js native test runner (`node:test`) untuk kontrak Apps Script, struktur XML workbook, dan Netlify Blobs concurrency (`tests/*.test.cjs`, `netlify/tests/*.test.mjs`).
-  - End-to-end browser QA menggunakan **Headless Chrome via DevTools Protocol (CDP)** lintas 5 ukuran layar (`1440px`, `1280px`, `768px`, `390px`, `375px`).
+  - Node.js native test runner (`npm --prefix vercel test`): build SEO/AEO/GEO, kontrak Apps Script VM, durabilitas sinkron Vercel Blob, deduplikasi token 24 jam paralel, rate limit burst, dan single-source `llms-full.txt`.
+  - End-to-end browser QA menggunakan **Headless Chrome via DevTools Protocol (CDP)** lintas 8 ukuran layar (`1440px` s.d. `360px`, zero console error, ARIA slide valid, `CLS = 0`).
+  - Unit & API permission tests WordPress PHP CLI (`tests/domain.php`, `tests/api.php`).
 
 ---
 
 ## 3. Struktur Direktori Utama
 
 ```text
-├── wordpress/citra-grosir/   # Source code plugin WordPress terisolasi
-├── netlify/                  # Edisi deploy serverless Netlify (Functions + Blobs + build statis)
+├── vercel/                   # Target deploy aktif & mandiri (src/, scripts/, api/, lib/, tests/)
+├── wordpress/citra-grosir/   # Arsip source code plugin WordPress terisolasi
 ├── apps-script/Code.gs       # Skrip sinkronisasi & rekonsiliasi Google Sheets
 ├── deliverables/             # Paket ZIP plugin RC & template Excel 6-tab Offline Conversion
 ├── scripts/                  # Renderer preview PHP, pemeriksa browser CDP, & skrip pemaketan
