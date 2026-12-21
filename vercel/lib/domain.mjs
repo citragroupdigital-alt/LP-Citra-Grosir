@@ -82,7 +82,7 @@ export function validateHandoffPayload(body, env = process.env) {
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 8192) {
     throw new TypeError('invalid_body');
   }
-  const allowedKeys = new Set(['request_id', 'token', 'cta_context', 'landing_path', 'consent', 'click']);
+  const allowedKeys = new Set(['request_id', 'token', 'cta_context', 'landing_path', 'consent', 'click', 'turnstile_token']);
   for (const key of Object.keys(body)) {
     if (!allowedKeys.has(key)) {
       throw new TypeError('unknown_fields');
@@ -132,11 +132,17 @@ export function validateHandoffPayload(body, env = process.env) {
     }
   }
 
+  const turnstileToken = body.turnstile_token ?? '';
+  if (typeof turnstileToken !== 'string' || turnstileToken.length > 2048) {
+    throw new TypeError('invalid_turnstile_token');
+  }
+
   return {
     request_id: body.request_id,
     token: storage ? token : '',
     cta_context: ctaContext,
     click,
+    turnstile_token: turnstileToken,
     consent: {
       storage,
       advertising,

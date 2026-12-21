@@ -233,6 +233,57 @@
     });
   }
 
+  // Optional Cloudflare Turnstile explicit widget (only loaded when TURNSTILE_SITEKEY is configured)
+  let turnstileWidgetId;
+  let turnstileToken = '';
+  let resolveTurnstile = null;
+  let turnstilePromise = null;
+
+  function resetTurnstileWaiter() {
+    turnstileToken = '';
+    turnstilePromise = new Promise(resolve => {
+      resolveTurnstile = resolve;
+    });
+  }
+
+  function finishTurnstileWaiter(tok) {
+    turnstileToken = tok || '';
+    if (resolveTurnstile) {
+      const done = resolveTurnstile;
+      resolveTurnstile = null;
+      done(turnstileToken);
+    }
+  }
+
+  if (cfg.turnstileSitekey) {
+    resetTurnstileWaiter();
+    const holder = document.createElement('div');
+    holder.className = 'cgs-turnstile';
+    holder.setAttribute('data-cgs-turnstile', '');
+    root.appendChild(holder);
+    window.cgsTurnstileReady = () => {
+      if (!window.turnstile || turnstileWidgetId !== undefined) return;
+      turnstileWidgetId = window.turnstile.render(holder, {
+        sitekey: cfg.turnstileSitekey,
+        action: 'wa_handoff',
+        appearance: 'interaction-only',
+        callback: tok => finishTurnstileWaiter(tok),
+        'error-callback': () => finishTurnstileWaiter(''),
+        'expired-callback': () => {
+          resetTurnstileWaiter();
+          if (turnstileWidgetId !== undefined && window.turnstile?.reset) {
+            window.turnstile.reset(turnstileWidgetId);
+          }
+        },
+      });
+    };
+    const tsScript = document.createElement('script');
+    tsScript.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=cgsTurnstileReady&render=explicit';
+    tsScript.async = true;
+    tsScript.defer = true;
+    document.head.appendChild(tsScript);
+  }
+
   // WhatsApp Handoff CTA Interceptor with Graceful Fallback
   root.querySelectorAll('[data-cgs-cta]').forEach(link => {
     link.addEventListener('click', async event => {
@@ -246,22 +297,31 @@
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 2500);
       try {
+        let tsToken = turnstileToken;
+        if (cfg.turnstileSitekey && !tsToken && turnstilePromise) {
+          tsToken = await Promise.race([
+            turnstilePromise,
+            new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('turnstile_timeout')), { once: true })),
+          ]);
+        }
         const headers = { 'Content-Type': 'application/json' };
         if (cfg.nonce) headers['X-WP-Nonce'] = cfg.nonce;
+        const payload = {
+          request_id: randomHex(24),
+          token: getBrowserToken(),
+          cta_context: link.dataset.cgsCta,
+          landing_path: cfg.landingPath || '/supplier-pakaian-dalam/',
+          consent,
+          click: captureClick(),
+        };
+        if (cfg.turnstileSitekey) payload.turnstile_token = tsToken || '';
         const response = await fetch(cfg.endpoint, {
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
           signal: controller.signal,
           headers,
-          body: JSON.stringify({
-            request_id: randomHex(24),
-            token: getBrowserToken(),
-            cta_context: link.dataset.cgsCta,
-            landing_path: cfg.landingPath || '/supplier-pakaian-dalam/',
-            consent,
-            click: captureClick(),
-          }),
+          body: JSON.stringify(payload),
         });
         if (!response.ok) throw new Error('handoff_failed');
         const result = await response.json();
@@ -282,6 +342,12 @@
         showStatus('Membuka WhatsApp CS tanpa kode referensi.', false);
       } finally {
         clearTimeout(timeout);
+        if (cfg.turnstileSitekey) {
+          resetTurnstileWaiter();
+          if (turnstileWidgetId !== undefined && window.turnstile?.reset) {
+            window.turnstile.reset(turnstileWidgetId);
+          }
+        }
         link.removeAttribute('aria-busy');
         pending = false;
       }

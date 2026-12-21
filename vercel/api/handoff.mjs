@@ -10,12 +10,16 @@ import {
   defaultBlobStore,
   storeHandoff,
 } from '../lib/store.mjs';
+import { verifyTurnstileToken } from '../lib/turnstile.mjs';
+
+const TURNSTILE_ACTION = 'wa_handoff';
 
 /**
  * Factory for POST /wp-json/citra-handoff/v1/handoff handler (testable seam).
  */
 export function createHandoffHandler(deps = {}) {
   const getStore = deps.getStore || defaultBlobStore;
+  const verifyTurnstile = deps.verifyTurnstile || verifyTurnstileToken;
   const now = deps.now || (() => Math.floor(Date.now() / 1000));
 
   return async function handoffHandler(request) {
@@ -56,13 +60,26 @@ export function createHandoffHandler(deps = {}) {
       return jsonResponse(400, { code: 'cgs_invalid', message: 'Data handoff tidak valid.' });
     }
 
+    const ip = clientIp(request);
+    if (String(env.TURNSTILE_SECRET || '').trim()) {
+      const check = await verifyTurnstile({
+        token: validated.turnstile_token,
+        remoteip: ip,
+        expectedAction: TURNSTILE_ACTION,
+        env,
+      });
+      if (!check?.ok) {
+        return jsonResponse(403, { code: 'cgs_challenge', message: 'Verifikasi gagal. Gunakan WhatsApp tanpa kode.' });
+      }
+    }
+
     const nowSec = now();
     try {
       const store = getStore(env);
       const record = await storeHandoff(store, validated, {
         nowSec,
         salt,
-        ip: clientIp(request),
+        ip,
         publicLimit: 30,
       });
       return jsonResponse(200, {

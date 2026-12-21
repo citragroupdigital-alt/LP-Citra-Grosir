@@ -48,7 +48,7 @@ function rewriteJsonUrls(node, targetOrigin) {
   return node;
 }
 
-function transformHtml(html, { origin, robots, consentMode, buildDate, includeMarkdownAlternate = false }) {
+function transformHtml(html, { origin, robots, consentMode, buildDate, turnstileSitekey = '', includeMarkdownAlternate = false }) {
   let out = html.replace(
     /<meta name="robots" content="[^"]*">/,
     `<meta name="robots" content="${robots}">`,
@@ -82,6 +82,9 @@ function transformHtml(html, { origin, robots, consentMode, buildDate, includeMa
     (_, open, jsonText, close) => {
       const cfg = JSON.parse(jsonText);
       cfg.consentMode = consentMode;
+      if (turnstileSitekey) {
+        cfg.turnstileSitekey = turnstileSitekey;
+      }
       const serialized = JSON.stringify(cfg).replace(/</g, '\\u003C');
       return `${open}${serialized}${close}`;
     },
@@ -131,9 +134,10 @@ export async function buildSite(options = {}) {
   const consentMode = ['standalone', 'external', 'disabled'].includes(env.CGS_CONSENT_MODE)
     ? env.CGS_CONSENT_MODE
     : 'standalone';
+  const turnstileSitekey = String(env.TURNSTILE_SITEKEY || '').trim();
 
   const sourceHtml = fs.readFileSync(srcHtmlPath, 'utf8');
-  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode, buildDate, includeMarkdownAlternate: true });
+  const builtHtml = transformHtml(sourceHtml, { origin, robots, consentMode, buildDate, turnstileSitekey, includeMarkdownAlternate: true });
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(outDir, 'assets'), { recursive: true });

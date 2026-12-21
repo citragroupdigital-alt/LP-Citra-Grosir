@@ -796,3 +796,173 @@ test('Task S1: vercel.json sets strict CSP & security headers and built HTML has
   }
 });
 
+test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes when TURNSTILE_SECRET is set', async () => {
+  const { verifyTurnstileToken } = await import('../lib/turnstile.mjs');
+
+  const tsEnv = {
+    ...TEST_ENV,
+    TURNSTILE_SECRET: '0x4AAAAAA_fake_test_secret_value_123456',
+    TURNSTILE_HOSTNAMES: 'newcitragrosir.vercel.app',
+  };
+
+  let blobWrites = 0;
+  const baseStore = createMockBlobStore();
+  const countingStore = {
+    ...baseStore,
+    async setJSON(key, val, opts) {
+      blobWrites += 1;
+      return baseStore.setJSON(key, val, opts);
+    },
+  };
+
+  const makeReq = (turnstileToken) =>
+    new Request('https://newcitragrosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+      method: 'POST',
+      headers: {
+        origin: 'https://newcitragrosir.vercel.app',
+        'x-real-ip': '203.0.113.42',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        request_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        token: '',
+        cta_context: 'final_cta',
+        landing_path: '/supplier-pakaian-dalam/',
+        consent: { storage: false, advertising: false, version: 'draft-1' },
+        click: { gclid: '', gbraid: '', wbraid: '' },
+        ...(turnstileToken !== undefined ? { turnstile_token: turnstileToken } : {}),
+      }),
+    });
+
+  // 1. Missing token -> 403, 0 Blob writes
+  let fetchCalls = 0;
+  const noTokHandler = createHandoffHandler({
+    getStore: () => countingStore,
+    env: tsEnv,
+    now: () => 1797580000,
+    verifyTurnstile: (args) =>
+      verifyTurnstileToken({
+        ...args,
+        fetchImpl: async () => {
+          fetchCalls += 1;
+          throw new Error('should_not_fetch_empty_token');
+        },
+      }),
+  });
+  assert.equal((await noTokHandler(makeReq(''))).status, 403);
+  assert.equal(fetchCalls, 0);
+  assert.equal(blobWrites, 0);
+
+  // 2. Empty TURNSTILE_HOSTNAMES -> fail-closed 403, 0 Blob writes
+  const noHostHandler = createHandoffHandler({
+    getStore: () => countingStore,
+    env: { ...tsEnv, TURNSTILE_HOSTNAMES: '' },
+    now: () => 1797580000,
+    verifyTurnstile: (args) =>
+      verifyTurnstileToken({
+        ...args,
+        fetchImpl: async () => new Response(JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.vercel.app' })),
+      }),
+  });
+  assert.equal((await noHostHandler(makeReq('valid-tok'))).status, 403);
+  assert.equal(blobWrites, 0);
+
+  // 3. Mismatched action or hostname -> 403, 0 Blob writes
+  for (const badResult of [
+    { success: true, action: 'wrong_action', hostname: 'newcitragrosir.vercel.app' },
+    { success: true, action: 'wa_handoff', hostname: 'evil.example' },
+    { success: false, 'error-codes': ['timeout-or-duplicate'] },
+  ]) {
+    const h = createHandoffHandler({
+      getStore: () => countingStore,
+      env: tsEnv,
+      now: () => 1797580000,
+      verifyTurnstile: (args) =>
+        verifyTurnstileToken({
+          ...args,
+          fetchImpl: async () => new Response(JSON.stringify(badResult), { status: 200 }),
+        }),
+    });
+    assert.equal((await h(makeReq('tok-bad'))).status, 403);
+    assert.equal(blobWrites, 0);
+  }
+
+  // 4. Siteverify HTTP 500 or network error -> fail-closed 403, 0 Blob writes
+  for (const failingFetch of [
+    async () => new Response('upstream error', { status: 500 }),
+    async () => {
+      throw new Error('network_down');
+    },
+  ]) {
+    const h = createHandoffHandler({
+      getStore: () => countingStore,
+      env: tsEnv,
+      now: () => 1797580000,
+      verifyTurnstile: (args) => verifyTurnstileToken({ ...args, fetchImpl: failingFetch }),
+    });
+    assert.equal((await h(makeReq('tok-err'))).status, 403);
+    assert.equal(blobWrites, 0);
+  }
+
+  // 5. Valid token + action + hostname -> 200, posts expected form params, writes CG-GA code
+  let sentUrl = '';
+  let sentBody = '';
+  const okHandler = createHandoffHandler({
+    getStore: () => countingStore,
+    env: tsEnv,
+    now: () => 1797580000,
+    verifyTurnstile: (args) =>
+      verifyTurnstileToken({
+        ...args,
+        fetchImpl: async (url, init) => {
+          sentUrl = String(url);
+          sentBody = String(init.body);
+          return new Response(
+            JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.vercel.app' }),
+            { status: 200 },
+          );
+        },
+      }),
+  });
+  const okRes = await okHandler(makeReq('tok-good-123'));
+  assert.equal(okRes.status, 200);
+  assert.equal(sentUrl, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  const sentParams = new URLSearchParams(sentBody);
+  assert.equal(sentParams.get('secret'), tsEnv.TURNSTILE_SECRET);
+  assert.equal(sentParams.get('response'), 'tok-good-123');
+  assert.equal(sentParams.get('remoteip'), '203.0.113.42');
+  assert.equal((await okRes.json()).reference_code, 'CG-GA260001');
+  assert.ok(blobWrites > 0);
+
+  // 6. buildSite injects turnstileSitekey only when configured & CSP allows challenges.cloudflare.com
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel/vercel.json'), 'utf8'));
+  const csp = vercelCfg.headers
+    .find((h) => h.source === '/(.*)')
+    ?.headers.find((h) => h.key.toLowerCase() === 'content-security-policy')?.value || '';
+  assert.match(csp, /script-src 'self' https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /connect-src 'self' https:\/\/challenges\.cloudflare\.com/);
+
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-s3-'));
+  try {
+    await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app' } });
+    const cfgWithout = JSON.parse(
+      fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8')
+        .match(/<script id="cgs-config" type="application\/json">([\s\S]*?)<\/script>/i)[1],
+    );
+    assert.equal(cfgWithout.turnstileSitekey, undefined);
+
+    await buildSite({
+      outDir: tmpOut,
+      env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app', TURNSTILE_SITEKEY: '0x4AAAAAA_sitekey_pub' },
+    });
+    const cfgWith = JSON.parse(
+      fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8')
+        .match(/<script id="cgs-config" type="application\/json">([\s\S]*?)<\/script>/i)[1],
+    );
+    assert.equal(cfgWith.turnstileSitekey, '0x4AAAAAA_sitekey_pub');
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
