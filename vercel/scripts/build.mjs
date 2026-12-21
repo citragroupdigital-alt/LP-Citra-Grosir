@@ -78,12 +78,12 @@ function transformHtml(html, { origin, robots, consentMode, buildDate, includeMa
   );
 
   out = out.replace(
-    /(window\.CGS=)(\{[\s\S]*?\})(;)/,
-    (_, pre, jsonText, post) => {
+    /(<script id="cgs-config" type="application\/json">)([\s\S]*?)(<\/script>)/,
+    (_, open, jsonText, close) => {
       const cfg = JSON.parse(jsonText);
       cfg.consentMode = consentMode;
       const serialized = JSON.stringify(cfg).replace(/</g, '\\u003C');
-      return `${pre}${serialized}${post}`;
+      return `${open}${serialized}${close}`;
     },
   );
 

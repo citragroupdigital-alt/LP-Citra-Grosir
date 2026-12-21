@@ -8,6 +8,15 @@ import { spawn } from 'node:child_process';
 import { buildSite } from '../scripts/build.mjs';
 
 const CHROME_PATH = process.env.CGS_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const VERCEL_CONFIG = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+const GLOBAL_HEADERS = Object.fromEntries(
+  (VERCEL_CONFIG.headers.find((h) => h.source === '/(.*)')?.headers || []).map((h) => {
+    const val = h.key.toLowerCase() === 'content-security-policy'
+      ? h.value.replace(/;\s*upgrade-insecure-requests/gi, '')
+      : h.value;
+    return [h.key, val];
+  }),
+);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -28,14 +37,14 @@ function serveDist(distDir) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (url.pathname === '/' || url.pathname === '/supplier-pakaian-dalam' || url.pathname === '/supplier-pakaian-dalam/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { ...GLOBAL_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
       fs.createReadStream(path.join(distDir, 'index.html')).pipe(res);
       return;
     }
     if (url.pathname === '/kebijakan-privasi' || url.pathname === '/kebijakan-privasi/') {
       const privFile = path.join(distDir, 'kebijakan-privasi.html');
       if (fs.existsSync(privFile)) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, { ...GLOBAL_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
         fs.createReadStream(privFile).pipe(res);
         return;
       }
@@ -174,6 +183,14 @@ async function launchChrome() {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Log.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+      window.__cgsCspViolations = [];
+      document.addEventListener('securitypolicyviolation', (e) => {
+        window.__cgsCspViolations.push({ directive: e.violatedDirective, blocked: e.blockedURI });
+      });
+    `,
+  });
   return { send, on, evalJs, goto, setViewport, close };
 }
 
@@ -433,7 +450,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
     assert.equal(reducedMotionDuration <= 0.001, true, 'prefers-reduced-motion: reduce must collapse transition-duration to <= 0.01ms');
     await chrome.send('Emulation.setEmulatedMedia', { features: [] });
 
-    // Task G1 & G4: Verify standalone /kebijakan-privasi/ renders cleanly on narrow mobile (360px) with valid JSON-LD
+    // Task G1 & G4: Verify standalone /kebijakan-privasi/ renders cleanly on narrow mobile (360px) with valid JSON-LD & zero CSP violations
     await chrome.setViewport(360, 800);
     await chrome.goto(`${baseUrl}/kebijakan-privasi/`);
     const privacyView = await chrome.evalJs(`
@@ -441,20 +458,28 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
       const ld = scripts.length === 1 ? JSON.parse(scripts[0].textContent) : null;
       const wp = ld?.['@graph']?.find(n => n['@type'] === 'WebPage');
+      const card = document.querySelector('.cgs-legal-card');
+      const legalFootRow = document.querySelector('.cgs-legal-compliance-row');
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth,
         h1: document.querySelector('h1')?.textContent.trim() || '',
         backLinkOk: Boolean(document.querySelector('a[href="/supplier-pakaian-dalam/"]')),
         schemaOk: scripts.length === 1 && /^\\d{4}-\\d{2}-\\d{2}$/.test(wp?.dateModified || ''),
+        legalCssLoaded: Boolean(card && parseFloat(getComputedStyle(card).paddingTop) >= 20 && legalFootRow && getComputedStyle(legalFootRow).marginTop === '0px'),
+        cspViolations: window.__cgsCspViolations || [],
       };
     `);
     assert.equal(privacyView.overflow, false, 'Privacy page must have 0 horizontal overflow at 360px');
     assert.match(privacyView.h1, /Kebijakan Privasi/);
     assert.equal(privacyView.backLinkOk, true, 'Privacy page must link back to /supplier-pakaian-dalam/');
     assert.equal(privacyView.schemaOk, true, 'Privacy page must emit single valid JSON-LD with ISO dateModified');
+    assert.equal(privacyView.legalCssLoaded, true, 'Privacy page styles must load cleanly from landing.css under CSP');
+    assert.deepEqual(privacyView.cspViolations, [], 'Privacy page must trigger 0 CSP violations');
 
     await chrome.setViewport(1440, 900);
     await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
+    const landingCspViolations = await chrome.evalJs(`return window.__cgsCspViolations || [];`);
+    assert.deepEqual(landingCspViolations, [], 'Landing page must trigger 0 CSP violations');
 
     // Task G4: Browser-rendered @graph @id resolution & GEO/SEO asset resolution audit
     const renderedSeo = await chrome.evalJs(`

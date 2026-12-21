@@ -4,7 +4,11 @@
 (() => {
   'use strict';
 
-  const cfg = window.CGS;
+  const cfgEl = document.getElementById('cgs-config');
+  let cfg = window.CGS;
+  if (!cfg && cfgEl) {
+    try { cfg = JSON.parse(cfgEl.textContent); } catch (_) { cfg = null; }
+  }
   const root = document.querySelector('.cgs-root');
   if (!cfg || !root) return;
 

@@ -1701,3 +1701,85 @@ body.cgs-page {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Standalone /kebijakan-privasi/ styles (kept external for strict style-src 'self' CSP) */
+.cgs-legal-wrap {
+  max-width: 780px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cgs-legal-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.cgs-legal-head p {
+  margin: 0;
+  color: var(--cgs-text-muted);
+}
+
+.cgs-legal-card {
+  background: #ffffff;
+  border: 1px solid var(--cgs-border);
+  border-radius: var(--cgs-radius-md);
+  padding: 24px;
+  box-shadow: var(--cgs-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cgs-legal-card h2 {
+  font-size: 1.125rem;
+  color: var(--cgs-red);
+  margin: 0;
+}
+
+.cgs-legal-card p,
+.cgs-legal-card li {
+  margin: 0;
+  color: var(--cgs-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.cgs-legal-card ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cgs-legal-card a {
+  color: var(--cgs-red);
+  font-weight: 600;
+}
+
+.cgs-legal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.cgs-legal-compliance-row {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 768px) {
+  .cgs-legal-head {
+    text-align: left;
+  }
+
+  .cgs-legal-actions {
+    justify-content: flex-start;
+  }
+}

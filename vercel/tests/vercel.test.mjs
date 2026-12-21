@@ -731,3 +731,68 @@ test('Task P4: llms-full.txt derives sections from <main> and compressed WebPs s
   }
 });
 
+test('Task S1: vercel.json sets strict CSP & security headers and built HTML has zero inline script/style', async () => {
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel/vercel.json'), 'utf8'));
+  const globalRule = vercelCfg.headers.find((h) => h.source === '/(.*)');
+  assert.ok(globalRule, 'vercel.json must define global /(.*) security headers');
+  const headerMap = Object.fromEntries(globalRule.headers.map((h) => [h.key.toLowerCase(), h.value]));
+
+  assert.equal(headerMap['x-content-type-options'], 'nosniff');
+  assert.equal(headerMap['x-frame-options'], 'DENY');
+  assert.equal(headerMap['referrer-policy'], 'strict-origin-when-cross-origin');
+  assert.equal(headerMap['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+
+  const csp = headerMap['content-security-policy'] || '';
+  for (const directive of [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    'upgrade-insecure-requests',
+  ]) {
+    assert.equal(csp.includes(directive), true, `CSP must include directive: ${directive}`);
+  }
+  assert.doesNotMatch(csp, /'unsafe-inline'|'unsafe-eval'/i, 'CSP must not allow unsafe-inline or unsafe-eval');
+
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-s1-'));
+  try {
+    await buildSite({
+      outDir: tmpOut,
+      env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app', CGS_CONSENT_MODE: 'external' },
+    });
+
+    for (const fileName of ['index.html', 'kebijakan-privasi.html']) {
+      const html = fs.readFileSync(path.join(tmpOut, fileName), 'utf8');
+      assert.doesNotMatch(html, /<style\b/i, `${fileName} must not contain inline <style> blocks`);
+      assert.doesNotMatch(html, /\sstyle=/i, `${fileName} must not contain inline style= attributes`);
+      assert.doesNotMatch(html, /\son[a-z]+=/i, `${fileName} must not contain inline event handlers`);
+
+      const inlineScripts = Array.from(html.matchAll(/<script\b([^>]*)>/gi)).filter(
+        (m) => !/\bsrc=/i.test(m[1]),
+      );
+      for (const m of inlineScripts) {
+        assert.match(
+          m[1],
+          /\btype="application\/(?:ld\+)?json"/i,
+          `${fileName} contains executable inline <script>: <script${m[1]}>`,
+        );
+      }
+    }
+
+    const indexHtml = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
+    const cfgMatch = indexHtml.match(/<script id="cgs-config" type="application\/json">([\s\S]*?)<\/script>/i);
+    assert.ok(cfgMatch, 'index.html must embed non-executable <script id="cgs-config" type="application/json">');
+    const cfg = JSON.parse(cfgMatch[1]);
+    assert.equal(cfg.consentMode, 'external', 'buildSite must rewrite consentMode inside #cgs-config JSON');
+    assert.equal(cfg.endpoint, '/wp-json/citra-handoff/v1/handoff');
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
