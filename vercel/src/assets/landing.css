@@ -1598,13 +1598,23 @@ body.cgs-page {
     font-size: 0.78125rem;
   }
 
-  /* Owner final revision: ALL mobile headlines centered */
-  .cgs-root h1,
-  .cgs-root h2,
+  /* Owner mobile revision: left-align headlines, subheadlines, body & buttons (keep S10 Final CTA centered) */
+  .cgs-root main > section:not(.cgs-final) h1,
+  .cgs-root main > section:not(.cgs-final) h2,
+  .cgs-root main > section:not(.cgs-final) .cgs-section-head-center,
   .cgs-hero-copy,
   .cgs-about-head,
   .cgs-faq-intro {
-    text-align: center;
+    text-align: left;
+  }
+
+  .cgs-root main > section:not(.cgs-final) .cgs-section-head-center,
+  .cgs-root main > section:not(.cgs-final) .cgs-section-sub,
+  .cgs-hero-copy,
+  .cgs-about-head,
+  .cgs-about-body,
+  .cgs-faq-intro {
+    margin-inline: 0;
   }
 
   .cgs-hero {
@@ -1616,22 +1626,28 @@ body.cgs-page {
   }
 
   .cgs-hero-copy {
-    align-items: center;
+    align-items: flex-start;
   }
 
   .cgs-hero-actions {
-    justify-content: center;
+    justify-content: flex-start;
     width: 100%;
   }
 
   .cgs-shipping-pill {
-    justify-content: center;
+    justify-content: flex-start;
+    text-align: left;
     font-size: calc(0.8125rem - var(--cgs-font-reduction));
   }
 
   .cgs-stats-grid {
     grid-template-columns: 1fr;
     gap: 16px;
+  }
+
+  .cgs-stat-item {
+    text-align: left;
+    padding: 8px 0;
   }
 
   .cgs-stat-item + .cgs-stat-item {

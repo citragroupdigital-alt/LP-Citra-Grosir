@@ -265,15 +265,33 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
           singleColAlignedOk: (() => {
             if (window.innerWidth > 1023) return true;
             const heroCopy = document.querySelector('.cgs-hero-copy');
+            const heroActions = document.querySelector('.cgs-hero-actions');
             const aboutHead = document.querySelector('.cgs-about-head');
             const aboutBody = document.querySelector('.cgs-about-body');
             const faqIntro = document.querySelector('.cgs-faq-intro');
-            if (!heroCopy || !aboutHead || !aboutBody || !faqIntro) return false;
+            const uspHead = document.querySelector('[data-section="usp"] .cgs-section-head');
+            const statItem = document.querySelector('.cgs-stat-item');
+            const finalSec = document.querySelector('.cgs-final');
+            const finalInner = document.querySelector('.cgs-final-inner');
+            if (!heroCopy || !heroActions || !aboutHead || !aboutBody || !faqIntro || !uspHead || !statItem || !finalSec || !finalInner) return false;
+            const heroBtn = heroActions.querySelector('.cgs-button');
+            if (!heroBtn) return false;
+            const copyRect = heroCopy.getBoundingClientRect();
+            const btnRect = heroBtn.getBoundingClientRect();
+            const expected = window.innerWidth <= 768 ? 'left' : 'center';
+            const btnAlignedOk = window.innerWidth <= 768
+              ? Math.abs(btnRect.left - copyRect.left) <= 2
+              : Math.abs((btnRect.left + btnRect.right) / 2 - (copyRect.left + copyRect.right) / 2) <= 2;
             return (
-              getComputedStyle(heroCopy).textAlign === 'center' &&
-              getComputedStyle(aboutHead).textAlign === 'center' &&
-              getComputedStyle(faqIntro).textAlign === 'center' &&
-              heroCopy.getBoundingClientRect().width <= 641 &&
+              getComputedStyle(heroCopy).textAlign === expected &&
+              btnAlignedOk &&
+              getComputedStyle(aboutHead).textAlign === expected &&
+              getComputedStyle(faqIntro).textAlign === expected &&
+              getComputedStyle(uspHead).textAlign === expected &&
+              (window.innerWidth <= 768 ? getComputedStyle(statItem).textAlign === 'left' : true) &&
+              getComputedStyle(finalSec).textAlign === 'center' &&
+              getComputedStyle(finalInner).alignItems === 'center' &&
+              copyRect.width <= 641 &&
               aboutBody.getBoundingClientRect().width <= 641
             );
           })(),
@@ -369,7 +387,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       assert.equal(view.noInvalidArticleRole, true, `No <article> slide may override role="group" at ${width}px`);
       assert.equal(view.carouselSlidesAriaOk, true, `All 12 carousel slides must preserve valid slide ARIA semantics at ${width}px`);
       assert.equal(view.anchorNotObscured, true, `Anchor scroll to #produk must not obscure heading behind sticky header at ${width}px`);
-      assert.equal(view.singleColAlignedOk, true, `1-column tablet/mobile blocks must be centered and bounded <= 640px at ${width}px`);
+      assert.equal(view.singleColAlignedOk, true, `Mobile (<=768px) must be left-aligned except Final CTA centered; tablet (769..1023px) centered at ${width}px`);
       if (width <= 768) {
         assert.equal(view.heroMediaVisible, false, `Hero image container must be hidden on mobile at ${width}px`);
         assert.equal(view.aboutMediaAboveHead, true, `About warehouse image must appear above headline on mobile at ${width}px`);
