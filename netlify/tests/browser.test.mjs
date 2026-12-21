@@ -212,6 +212,19 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
           logoOk: Boolean(document.querySelector('.cgs-logo')?.complete && document.querySelector('.cgs-logo')?.naturalWidth === 150),
           heroMediaVisible: getComputedStyle(document.querySelector('.cgs-hero-media')).display !== 'none',
           heroPreloadMedia: document.querySelector('link[rel="preload"][as="image"]')?.getAttribute('media') || '',
+          fontPreloadsOk: ['400', '500', '600', '700'].every((w) =>
+            Boolean(document.querySelector('link[rel="preload"][as="font"][type="font/woff2"][href="/assets/fonts/poppins-latin-' + w + '.woff2"][crossorigin]')),
+          ),
+          noInvalidArticleRole: document.querySelectorAll('article[role="group"]').length === 0,
+          carouselSlidesAriaOk: (() => {
+            if (window.innerWidth > 1023) return true;
+            const slides = Array.from(document.querySelectorAll('[data-cgs-carousel-slide]'));
+            return slides.length === 12 && slides.every((el) =>
+              el.getAttribute('aria-roledescription') === 'slide' &&
+              Boolean(el.getAttribute('aria-label')) &&
+              !(el.tagName === 'ARTICLE' && el.getAttribute('role') === 'group'),
+            );
+          })(),
           heroImgOk: (() => {
             const img = document.querySelector('.cgs-hero-frame img.cgs-photo');
             const attrsOk = Boolean(
@@ -354,6 +367,9 @@ test('built Netlify site renders cleanly on desktop & mobile, shows standalone c
       assert.equal(view.brandSubVisible, true, `Brand subtitle 'Supplier Pakaian Dalam' must be visible at ${width}px`);
       assert.equal(view.brandStrongBelowOrAboveOk, true, `Brand subtitle must sit directly below Citra Grosir at ${width}px`);
       assert.equal(view.heroPreloadMedia, '(min-width: 769px)', 'Hero image preload must only target >= 769px');
+      assert.equal(view.fontPreloadsOk, true, 'All 4 local Poppins WOFF2 weights must be preloaded with crossorigin to prevent CLS');
+      assert.equal(view.noInvalidArticleRole, true, `No <article> slide may override role="group" at ${width}px`);
+      assert.equal(view.carouselSlidesAriaOk, true, `All 12 carousel slides must preserve valid slide ARIA semantics at ${width}px`);
       assert.equal(view.anchorNotObscured, true, `Anchor scroll to #produk must not obscure heading behind sticky header at ${width}px`);
       assert.equal(view.singleColAlignedOk, true, `1-column tablet/mobile blocks must be centered and bounded <= 640px at ${width}px`);
       if (width <= 768) {

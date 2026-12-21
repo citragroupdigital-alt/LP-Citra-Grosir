@@ -425,7 +425,7 @@
       track.setAttribute('role', 'group');
       track.setAttribute('aria-label', carousel.dataset.trackLabel || 'Daftar slide');
       slides.forEach(slide => {
-        slide.setAttribute('role', 'group');
+        if (slide.tagName !== 'ARTICLE') slide.setAttribute('role', 'group');
         slide.setAttribute('aria-roledescription', 'slide');
         if (slide.dataset.slideLabel) slide.setAttribute('aria-label', slide.dataset.slideLabel);
       });
