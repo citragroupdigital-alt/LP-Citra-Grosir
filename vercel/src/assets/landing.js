@@ -7,7 +7,6 @@
   const cfg = window.CGS;
   const root = document.querySelector('.cgs-root');
   if (!cfg || !root) return;
-  root.classList.add('cgs-js');
 
   const banner = root.querySelector('[data-cgs-banner]');
   const consentDialog = root.querySelector('[data-cgs-consent-dialog]');
@@ -194,13 +193,11 @@
   if (proofDialog) {
     const titleEl = proofDialog.querySelector('#cgs-proof-dialog-title');
     const imgEl = proofDialog.querySelector('[data-cgs-proof-img]');
-    const mockEl = proofDialog.querySelector('[data-cgs-proof-mock]');
     const dateEl = proofDialog.querySelector('[data-cgs-proof-date]');
     const prodEl = proofDialog.querySelector('[data-cgs-proof-products]');
 
     root.querySelectorAll('[data-cgs-proof-open]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const card = btn.closest('.cgs-proof-card');
         const src = btn.dataset.proofSrc || '';
         const title = btn.dataset.proofTitle || 'Detail Bukti Transaksi Grosir';
         const date = btn.dataset.proofDate || '';
@@ -209,19 +206,15 @@
         if (dateEl) dateEl.textContent = date;
         if (prodEl) prodEl.textContent = products;
 
-        if (src && imgEl && mockEl) {
-          imgEl.src = src;
-          imgEl.alt = title + ' — ' + products;
-          imgEl.hidden = false;
-          mockEl.hidden = true;
-          mockEl.replaceChildren();
-        } else if (imgEl && mockEl) {
-          imgEl.hidden = true;
-          imgEl.removeAttribute('src');
-          mockEl.replaceChildren();
-          const cardSvg = card ? card.querySelector('svg') : null;
-          if (cardSvg) mockEl.appendChild(cardSvg.cloneNode(true));
-          mockEl.hidden = false;
+        if (imgEl) {
+          if (src) {
+            imgEl.src = src;
+            imgEl.alt = title + ' — ' + products;
+            imgEl.hidden = false;
+          } else {
+            imgEl.hidden = true;
+            imgEl.removeAttribute('src');
+          }
         }
         proofDialog.showModal();
         syncOverlays();
@@ -486,76 +479,23 @@
       track.addEventListener('touchstart', cancelPending, { passive: true });
       track.addEventListener('wheel', cancelPending, { passive: true });
     }
-    if (typeof carouselMq.addEventListener === 'function') {
-      carouselMq.addEventListener('change', syncCarouselMode);
-    } else if (typeof carouselMq.addListener === 'function') {
-      carouselMq.addListener(syncCarouselMode);
-    }
+    carouselMq.addEventListener('change', syncCarouselMode);
     syncCarouselMode();
   }
 
   root.querySelectorAll('[data-cgs-carousel]').forEach(initCarousel);
 
-  // Progressive Lazy-Load Reveal & Deferred Image Observer (below-the-fold only; Hero LCP stays eager)
+  // Native lazy-load shimmer cleanup (below-the-fold only; Hero LCP stays eager)
   function initLazyImages() {
-    const lazyImgs = Array.from(root.querySelectorAll('img.cgs-photo[loading="lazy"], img[data-src]'));
-    if (!lazyImgs.length) return;
-
-    const markLoaded = img => {
-      img.dataset.cgsLoaded = 'true';
+    root.querySelectorAll('img.cgs-photo[loading="lazy"]').forEach(img => {
+      if (img.complete && img.naturalWidth > 0) return;
       const frame = img.closest('.cgs-product-media, .cgs-about-media, .cgs-proof-preview');
-      if (frame) frame.classList.remove('cgs-media-loading');
-    };
-
-    const hydrate = img => {
-      if (img.dataset.srcset) {
-        img.srcset = img.dataset.srcset;
-        img.removeAttribute('data-srcset');
-      }
-      if (img.dataset.src) {
-        img.src = img.dataset.src;
-        img.removeAttribute('data-src');
-      }
-      if (img.complete && img.naturalWidth > 0) {
-        markLoaded(img);
-      }
-    };
-
-    const deferred = [];
-    lazyImgs.forEach(img => {
-      if (img.complete && img.naturalWidth > 0 && !img.dataset.src) {
-        markLoaded(img);
-        return;
-      }
-      const frame = img.closest('.cgs-product-media, .cgs-about-media, .cgs-proof-preview');
-      if (frame) frame.classList.add('cgs-media-loading');
-
-      const onDone = () => {
-        if (typeof img.decode === 'function' && img.naturalWidth > 0) {
-          img.decode().catch(() => {}).finally(() => markLoaded(img));
-        } else {
-          markLoaded(img);
-        }
-      };
-      img.addEventListener('load', onDone, { once: true });
-      img.addEventListener('error', () => markLoaded(img), { once: true });
-
-      if (img.dataset.src || img.dataset.srcset) deferred.push(img);
+      if (!frame) return;
+      frame.classList.add('cgs-media-loading');
+      const clear = () => frame.classList.remove('cgs-media-loading');
+      img.addEventListener('load', clear, { once: true });
+      img.addEventListener('error', clear, { once: true });
     });
-
-    if (!deferred.length) return;
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-          if (!entry.isIntersecting) return;
-          io.unobserve(entry.target);
-          hydrate(entry.target);
-        });
-      }, { rootMargin: '250px 0px' });
-      deferred.forEach(img => io.observe(img));
-    } else {
-      deferred.forEach(hydrate);
-    }
   }
 
   initLazyImages();

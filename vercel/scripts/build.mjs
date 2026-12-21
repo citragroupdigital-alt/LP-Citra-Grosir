@@ -23,34 +23,6 @@ const PUBLIC_ASSETS = [
 
 const OPTIONAL_ASSET_DIRS = ['images'];
 
-function normalizeImgTag(tag, { isHero }) {
-  let out = tag
-    .replace(/\s+loading=(?:"[^"]*"|'[^']*')/gi, '')
-    .replace(/\s+fetchpriority=(?:"[^"]*"|'[^']*')/gi, '')
-    .replace(/\s+decoding=(?:"[^"]*"|'[^']*')/gi, '');
-  const attrs = isHero
-    ? ' decoding="async" fetchpriority="high"'
-    : ' loading="lazy" decoding="async"';
-  return out.replace(/\s*\/?>$/, (end) => `${attrs}${end}`);
-}
-
-/**
- * Enforce AGENTS.md Section 4 image loading priorities at build time:
- * - Hero LCP image: fetchpriority="high", never loading="lazy"
- * - Below-the-fold images (products, about, proofs): loading="lazy", never fetchpriority="high"
- */
-function enforceImageLoadingPolicy(html) {
-  let out = html.replace(
-    /(<div class="cgs-hero-frame">[\s\S]*?<\/div>)/g,
-    (block) => block.replace(/<img\b[^>]*>/gi, (img) => normalizeImgTag(img, { isHero: true })),
-  );
-  out = out.replace(
-    /(<div class="(?:cgs-product-media|cgs-about-media|cgs-proof-preview)">[\s\S]*?<\/div>)/g,
-    (block) => block.replace(/<img\b[^>]*>/gi, (img) => normalizeImgTag(img, { isHero: false })),
-  );
-  return out;
-}
-
 function resolveRobots(value) {
   const raw = String(value || 'noindex').trim().toLowerCase();
   if (raw === 'index' || raw.startsWith('index,')) {
@@ -128,8 +100,6 @@ function transformHtml(html, { origin, robots, consentMode, buildDate, includeMa
       `  <link rel="alternate" type="text/markdown" href="${origin}/llms-full.txt" title="Citra Grosir — Ringkasan Supplier &amp; Katalog B2B (Markdown)">\n</head>`,
     );
   }
-
-  out = enforceImageLoadingPolicy(out);
 
   return out;
 }

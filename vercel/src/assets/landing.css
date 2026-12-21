@@ -293,18 +293,6 @@ body.cgs-page {
   cursor: not-allowed;
 }
 
-.cgs-root .cgs-button-outline {
-  background: #ffffff;
-  color: var(--cgs-red);
-  border-color: var(--cgs-red);
-}
-
-.cgs-root .cgs-button-outline:hover {
-  background: var(--cgs-red-soft);
-  color: var(--cgs-red-dark);
-  border-color: var(--cgs-red-dark);
-}
-
 .cgs-root .cgs-button-light {
   background: #ffffff;
   color: var(--cgs-red);
@@ -363,13 +351,6 @@ body.cgs-page {
   height: 50px;
   width: auto;
   object-fit: contain;
-}
-
-.cgs-wordmark-fallback {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--cgs-red);
-  letter-spacing: 0.02em;
 }
 
 .cgs-brand-text {
@@ -490,27 +471,12 @@ body.cgs-page {
   object-fit: contain;
 }
 
-.cgs-js img.cgs-photo[loading='lazy'],
-.cgs-js img[data-src] {
-  opacity: 0;
-}
-
-.cgs-js img.cgs-photo[loading='lazy'][data-cgs-loaded='true'],
-.cgs-js img[data-src][data-cgs-loaded='true'] {
-  opacity: 1;
-}
-
 .cgs-media-loading {
   background: linear-gradient(110deg, #f4f4f6 25%, #ececef 45%, #f4f4f6 65%);
   background-size: 200% 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cgs-js img.cgs-photo[loading='lazy'],
-  .cgs-js img[data-src] {
-    transition: opacity 260ms ease;
-  }
-
   .cgs-media-loading {
     animation: cgs-shimmer 1.3s ease-in-out infinite;
   }
@@ -523,70 +489,6 @@ body.cgs-page {
       background-position: -100% 0;
     }
   }
-}
-
-.cgs-placeholder {
-  width: 100%;
-  height: 100%;
-  min-height: 240px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  background: linear-gradient(145deg, #fff5f6 0%, #f4f4f6 100%);
-  color: var(--cgs-text-muted);
-}
-
-.cgs-placeholder-mark {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid var(--cgs-red-border);
-  color: var(--cgs-red);
-  font-size: calc(0.75rem - var(--cgs-font-reduction));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.cgs-placeholder-title {
-  font-size: calc(1rem - var(--cgs-font-reduction));
-  font-weight: 600;
-  color: var(--cgs-text);
-}
-
-.cgs-placeholder-note {
-  font-size: calc(0.75rem - var(--cgs-font-reduction));
-  color: var(--cgs-text-muted);
-}
-
-.cgs-moq-card {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid var(--cgs-border);
-  box-shadow: var(--cgs-shadow-md);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cgs-moq-label {
-  font-size: calc(0.75rem - var(--cgs-font-reduction));
-  font-weight: 500;
-  color: var(--cgs-text-muted);
-}
-
-.cgs-moq-value {
-  font-size: calc(0.9375rem - var(--cgs-font-reduction));
-  font-weight: 700;
-  color: var(--cgs-red);
 }
 
 /* S03: Statistics Band */
@@ -763,34 +665,6 @@ body.cgs-page {
   color: var(--cgs-text-muted);
 }
 
-.cgs-about-meta {
-  margin-top: 6px;
-  padding: 16px;
-  border-radius: var(--cgs-radius-md);
-  background: var(--cgs-surface);
-  border: 1px solid var(--cgs-border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cgs-about-location {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--cgs-text) !important;
-  font-weight: 500;
-}
-
-.cgs-about-location svg {
-  color: var(--cgs-red);
-  margin-top: 3px;
-}
-
-.cgs-about-hours {
-  font-size: calc(0.875rem - var(--cgs-font-reduction)) !important;
-}
-
 /* S07: Order Steps */
 .cgs-steps-grid {
   margin: 0;
@@ -920,8 +794,7 @@ body.cgs-page {
   cursor: zoom-in;
 }
 
-.cgs-proof-img,
-.cgs-proof-mock-svg {
+.cgs-proof-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1473,11 +1346,6 @@ body.cgs-page {
   border-radius: 8px;
 }
 
-.cgs-proof-dialog-mock svg {
-  width: 100%;
-  height: auto;
-}
-
 .cgs-proof-note {
   margin: 0;
   font-size: calc(0.8125rem - var(--cgs-font-reduction));
@@ -1759,10 +1627,6 @@ body.cgs-page {
   .cgs-shipping-pill {
     justify-content: center;
     font-size: calc(0.8125rem - var(--cgs-font-reduction));
-  }
-
-  .cgs-moq-card {
-    display: none;
   }
 
   .cgs-stats-grid {
