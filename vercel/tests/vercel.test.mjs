@@ -834,7 +834,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
       }),
     });
 
-  // 1. Missing token -> 403, 0 Blob writes
+  // 1. Missing, whitespace-only token -> 403, 0 fetches, 0 Blob writes; explicit null -> 400
   let fetchCalls = 0;
   const noTokHandler = createHandoffHandler({
     getStore: () => countingStore,
@@ -850,13 +850,34 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
       }),
   });
   assert.equal((await noTokHandler(makeReq(''))).status, 403);
+  assert.equal((await noTokHandler(makeReq('   '))).status, 403);
+  assert.equal((await noTokHandler(makeReq(null))).status, 400);
   assert.equal(fetchCalls, 0);
   assert.equal(blobWrites, 0);
 
-  // 2. Empty TURNSTILE_HOSTNAMES -> fail-closed 403, 0 Blob writes
-  const noHostHandler = createHandoffHandler({
-    getStore: () => countingStore,
-    env: { ...tsEnv, TURNSTILE_HOSTNAMES: '' },
+  // 2. Empty or loopback-only production TURNSTILE_HOSTNAMES -> fail-closed 403, 0 Blob writes
+  for (const hostEnv of [
+    { TURNSTILE_HOSTNAMES: '' },
+    { VERCEL_ENV: 'production', TURNSTILE_HOSTNAMES: 'LOCALHOST,localhost.,127.0.0.1,::1,[::1]' },
+  ]) {
+    const noHostHandler = createHandoffHandler({
+      getStore: () => countingStore,
+      env: { ...tsEnv, ...hostEnv },
+      now: () => 1797580000,
+      verifyTurnstile: (args) =>
+        verifyTurnstileToken({
+          ...args,
+          fetchImpl: async () => new Response(JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'localhost' })),
+        }),
+    });
+    assert.equal((await noHostHandler(makeReq('valid-tok'))).status, 403);
+    assert.equal(blobWrites, 0);
+  }
+
+  // 2b. Mixed-case TURNSTILE_HOSTNAMES matches lowercase result.hostname
+  const mixedHostOk = createHandoffHandler({
+    getStore: () => createMockBlobStore(),
+    env: { ...tsEnv, VERCEL_ENV: 'production', TURNSTILE_HOSTNAMES: 'NewCitraGrosir.vercel.app' },
     now: () => 1797580000,
     verifyTurnstile: (args) =>
       verifyTurnstileToken({
@@ -864,8 +885,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
         fetchImpl: async () => new Response(JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.vercel.app' })),
       }),
   });
-  assert.equal((await noHostHandler(makeReq('valid-tok'))).status, 403);
-  assert.equal(blobWrites, 0);
+  assert.equal((await mixedHostOk(makeReq('tok-mixed'))).status, 200);
 
   // 3. Mismatched action or hostname -> 403, 0 Blob writes
   for (const badResult of [
@@ -964,5 +984,57 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
+});
+
+test('Task S4: POST /handoff ignores cf-connecting-ip unless CGS_TRUST_CLOUDFLARE_IP=true', async () => {
+  const store = createMockBlobStore();
+  const seenRemoteIps = [];
+  const makeReq = (id, headers) =>
+    new Request('https://newcitragrosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+      method: 'POST',
+      headers: {
+        origin: 'https://newcitragrosir.vercel.app',
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify({
+        request_id: id,
+        token: '',
+        cta_context: 'final_cta',
+        landing_path: '/supplier-pakaian-dalam/',
+        consent: { storage: false, advertising: false, version: 'draft-1' },
+        click: { gclid: '', gbraid: '', wbraid: '' },
+        turnstile_token: 'tok-ip-check',
+      }),
+    });
+
+  const makeHandler = (env) =>
+    createHandoffHandler({
+      getStore: () => store,
+      now: () => 1797580000,
+      env: { ...TEST_ENV, TURNSTILE_SECRET: '0x4AAAAAA_secret_test', ...env },
+      verifyTurnstile: async ({ remoteip }) => {
+        seenRemoteIps.push(remoteip);
+        return { ok: true };
+      },
+    });
+
+  // Default (untrusted): spoofed cf-connecting-ip is ignored in favor of x-real-ip
+  assert.equal(
+    (await makeHandler({}) (makeReq('11111111-1111-4111-8111-000000000001', { 'x-real-ip': '198.51.100.1', 'cf-connecting-ip': '203.0.113.1' }))).status,
+    200,
+  );
+  // Opt-in Cloudflare proxy mode: cf-connecting-ip takes precedence
+  assert.equal(
+    (await makeHandler({ CGS_TRUST_CLOUDFLARE_IP: 'true' })(makeReq('11111111-1111-4111-8111-000000000002', { 'x-real-ip': '198.51.100.1', 'cf-connecting-ip': '203.0.113.1' }))).status,
+    200,
+  );
+  // Opt-in mode falls back to x-real-ip when cf-connecting-ip is absent
+  assert.equal(
+    (await makeHandler({ CGS_TRUST_CLOUDFLARE_IP: 'true' })(makeReq('11111111-1111-4111-8111-000000000003', { 'x-real-ip': '198.51.100.9' }))).status,
+    200,
+  );
+
+  assert.deepEqual(seenRemoteIps, ['198.51.100.1', '203.0.113.1', '198.51.100.9']);
 });
 

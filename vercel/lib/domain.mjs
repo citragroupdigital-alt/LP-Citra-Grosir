@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { TURNSTILE_MAX_TOKEN_LEN } from './turnstile.mjs';
 
 export const CGS_WA_PHONE = '6281232342785';
 export const CGS_LANDING_PATH = '/supplier-pakaian-dalam/';
@@ -132,8 +133,8 @@ export function validateHandoffPayload(body, env = process.env) {
     }
   }
 
-  const turnstileToken = body.turnstile_token ?? '';
-  if (typeof turnstileToken !== 'string' || turnstileToken.length > 2048) {
+  const turnstileToken = body.turnstile_token === undefined ? '' : body.turnstile_token;
+  if (typeof turnstileToken !== 'string' || turnstileToken.length > TURNSTILE_MAX_TOKEN_LEN) {
     throw new TypeError('invalid_turnstile_token');
   }
 
@@ -169,7 +170,11 @@ export function hmacHex(salt, value) {
   return crypto.createHmac('sha256', salt).update(String(value)).digest('hex');
 }
 
-export function clientIp(request) {
+export function clientIp(request, env = process.env) {
+  if (String(env.CGS_TRUST_CLOUDFLARE_IP || '').trim() === 'true') {
+    const cfIp = (request.headers.get('cf-connecting-ip') || '').trim();
+    if (cfIp) return cfIp;
+  }
   const realIp = (request.headers.get('x-real-ip') || '').trim();
   if (realIp) return realIp;
   const xff = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim();

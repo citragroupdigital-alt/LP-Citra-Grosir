@@ -246,6 +246,14 @@
     });
   }
 
+  function resetTurnstileWidget({ replacePromise = true } = {}) {
+    if (replacePromise) resetTurnstileWaiter();
+    else turnstileToken = '';
+    if (turnstileWidgetId !== undefined && window.turnstile?.reset) {
+      window.turnstile.reset(turnstileWidgetId);
+    }
+  }
+
   function finishTurnstileWaiter(tok) {
     turnstileToken = tok || '';
     if (resolveTurnstile) {
@@ -269,18 +277,15 @@
         appearance: 'interaction-only',
         callback: tok => finishTurnstileWaiter(tok),
         'error-callback': () => finishTurnstileWaiter(''),
-        'expired-callback': () => {
-          resetTurnstileWaiter();
-          if (turnstileWidgetId !== undefined && window.turnstile?.reset) {
-            window.turnstile.reset(turnstileWidgetId);
-          }
-        },
+        // Keep any in-flight waiter alive so an auto-refreshed token resolves it instead of hanging
+        'expired-callback': () => resetTurnstileWidget({ replacePromise: !resolveTurnstile }),
       });
     };
     const tsScript = document.createElement('script');
     tsScript.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=cgsTurnstileReady&render=explicit';
     tsScript.async = true;
     tsScript.defer = true;
+    tsScript.onerror = () => finishTurnstileWaiter('');
     document.head.appendChild(tsScript);
   }
 
@@ -303,6 +308,9 @@
             turnstilePromise,
             new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new Error('turnstile_timeout')), { once: true })),
           ]);
+        }
+        if (cfg.turnstileSitekey && !tsToken) {
+          throw new Error('turnstile_unavailable');
         }
         const headers = { 'Content-Type': 'application/json' };
         if (cfg.nonce) headers['X-WP-Nonce'] = cfg.nonce;
@@ -343,10 +351,7 @@
       } finally {
         clearTimeout(timeout);
         if (cfg.turnstileSitekey) {
-          resetTurnstileWaiter();
-          if (turnstileWidgetId !== undefined && window.turnstile?.reset) {
-            window.turnstile.reset(turnstileWidgetId);
-          }
+          resetTurnstileWidget({ replacePromise: true });
         }
         link.removeAttribute('aria-busy');
         pending = false;

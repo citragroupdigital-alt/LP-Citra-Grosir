@@ -1,4 +1,8 @@
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const LOOPBACK_HOSTS = new Set(['localhost', 'localhost.', '127.0.0.1', '::1', '[::1]']);
+
+export const TURNSTILE_ACTION = 'wa_handoff';
+export const TURNSTILE_MAX_TOKEN_LEN = 2048;
 
 /**
  * Canonical server-side Cloudflare Turnstile verification (fail-closed).
@@ -7,7 +11,7 @@ const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverif
 export async function verifyTurnstileToken({
   token,
   remoteip = '',
-  expectedAction = 'wa_handoff',
+  expectedAction = TURNSTILE_ACTION,
   env = process.env,
   fetchImpl = globalThis.fetch,
 }) {
@@ -16,15 +20,15 @@ export async function verifyTurnstileToken({
   const expectedHostnames = new Set(
     String(env.TURNSTILE_HOSTNAMES || '')
       .split(',')
-      .map((h) => h.trim())
-      .filter((h) => h && !(isProd && (h === 'localhost' || h === '127.0.0.1'))),
+      .map((h) => h.trim().toLowerCase())
+      .filter((h) => h && !(isProd && LOOPBACK_HOSTS.has(h))),
   );
 
   if (
     !secret ||
     typeof token !== 'string' ||
-    token.length === 0 ||
-    token.length > 2048 ||
+    token.trim().length === 0 ||
+    token.length > TURNSTILE_MAX_TOKEN_LEN ||
     expectedHostnames.size === 0
   ) {
     return { ok: false };
@@ -45,10 +49,11 @@ export async function verifyTurnstileToken({
       return { ok: false };
     }
     const result = await res.json();
+    const returnedHost = typeof result?.hostname === 'string' ? result.hostname.trim().toLowerCase() : '';
     if (
       result?.success === true &&
       result.action === expectedAction &&
-      expectedHostnames.has(result.hostname)
+      expectedHostnames.has(returnedHost)
     ) {
       return { ok: true };
     }

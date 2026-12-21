@@ -329,7 +329,7 @@ export async function authorizePrivateRequest(request, { store, nowSec, env }) {
   try {
     const allowed = await checkRateLimit(store, {
       scope: 'private',
-      ip: clientIp(request),
+      ip: clientIp(request, env),
       limit: 120,
       nowSec,
       salt: resolveAuthSalt(env),

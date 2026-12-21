@@ -22,6 +22,16 @@ Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scrip
 - `CGS_CONSENT_MODE` — `standalone` (default), `external`, atau `disabled`.
 - `CGS_ROBOTS` — `noindex` (default aman hingga cutover domain utama) atau `index` saat domain produksi siap diindeks.
 - `CGS_SITE_URL` — opsional (mis. `https://citragrosir.com`), otomatis fallback ke `VERCEL_PROJECT_PRODUCTION_URL`.
+- `TURNSTILE_SITEKEY` — opsional; Site Key publik widget Cloudflare Turnstile (mengaktifkan loader `api.js` eksplisit di `landing.js`).
+- `TURNSTILE_SECRET` — opsional (**wajib Encrypted/Secret**); mengaktifkan verifikasi server-side `siteverify` *fail-closed* sebelum baca/tulis Blob.
+- `TURNSTILE_HOSTNAMES` — allowlist hostname yang dipisahkan koma (mis. `newcitragrosir.vercel.app`, tanpa `localhost`/`127.0.0.1` di produksi).
+- `CGS_TRUST_CLOUDFLARE_IP` — default tidak diset/`false` (pakai `x-real-ip` Vercel); set `true` **hanya** bila trafik diproksi *orange-cloud* Cloudflare agar membaca `cf-connecting-ip`.
+
+## Checklist Pra-Iklan & Cutover Domain (`citragrosir.com`)
+1. **DNS & WAF:** Disarankan **Cloudflare DNS-only (grey cloud)** ke Vercel (tanpa *shared-IP* 429). Bila memakai *orange-cloud*, aktifkan `CGS_TRUST_CLOUDFLARE_IP=true` dan pasang **Cloudflare WAF Rate Limit** dengan *skip rule* sempit agar `AdsBot-Google` & `AdsBot-Google-Mobile` tetap lolos `200 OK`.
+2. **Aktifkan Turnstile:** Tambah `citragrosir.com` pada domain widget Cloudflare Turnstile & `TURNSTILE_HOSTNAMES` di Vercel (jangan masukkan `localhost`/`127.0.0.1` di produksi), isi `TURNSTILE_SITEKEY` + `TURNSTILE_SECRET` (Encrypted), lalu uji 1 klik token riil dan pastikan replay token yang sama ditolak `403`.
+3. **Buka Indeks Pencarian:** Ubah `CGS_SITE_URL=https://citragrosir.com` & `CGS_ROBOTS=index` → redeploy → verifikasi skor SEO PageSpeed naik `69 → 100`.
+4. **Pantau Storage Minggu Pertama Iklan:** Periksa pertumbuhan blob `ratelimit/*` dan `evt/*` di store aktif `citra-grosir-handoffs-iad1` (tambahkan Cron purge hanya bila volume blob mulai signifikan).
 
 ## Endpoint Publik, SEO/AEO/GEO & API
 - `GET /supplier-pakaian-dalam/` → Landing page utama (`200 OK`)

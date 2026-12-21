@@ -10,9 +10,7 @@ import {
   defaultBlobStore,
   storeHandoff,
 } from '../lib/store.mjs';
-import { verifyTurnstileToken } from '../lib/turnstile.mjs';
-
-const TURNSTILE_ACTION = 'wa_handoff';
+import { TURNSTILE_ACTION, verifyTurnstileToken } from '../lib/turnstile.mjs';
 
 /**
  * Factory for POST /wp-json/citra-handoff/v1/handoff handler (testable seam).
@@ -60,7 +58,7 @@ export function createHandoffHandler(deps = {}) {
       return jsonResponse(400, { code: 'cgs_invalid', message: 'Data handoff tidak valid.' });
     }
 
-    const ip = clientIp(request);
+    const ip = clientIp(request, env);
     if (String(env.TURNSTILE_SECRET || '').trim()) {
       const check = await verifyTurnstile({
         token: validated.turnstile_token,
