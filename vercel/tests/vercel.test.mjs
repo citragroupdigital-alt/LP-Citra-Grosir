@@ -1003,6 +1003,57 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
   }
 });
 
+test('Task 1: kebijakan-privasi.html documents exact localStorage keys and Cloudflare Turnstile', async () => {
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-task1-priv-'));
+  try {
+    await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
+    const privacyHtml = fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8');
+
+    for (const staleKey of ['cgs_consent_v1', 'cgs_token_v1', 'cgs_click_v1']) {
+      assert.equal(privacyHtml.includes(staleKey), false, `Privacy page must not reference stale key ${staleKey}`);
+    }
+    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com']) {
+      assert.equal(privacyHtml.includes(expected), true, `Privacy page must document ${expected}`);
+    }
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
+test('Task 1: index.html aligns Handuk across title, meta description, OG/Twitter, and WebPage JSON-LD', async () => {
+  const expectedTitle = 'Supplier Pakaian Dalam, Kaos Kaki & Handuk | Citra Grosir';
+  const expectedDesc =
+    'Supplier pakaian dalam, grosir kaos kaki, dan handuk untuk reseller & toko. Kulakan mulai 1 lusin, kirim Surabaya & seluruh Indonesia via WhatsApp CS resmi.';
+  const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-task1-meta-'));
+  try {
+    await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
+    const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
+    const unescape = (s) => String(s || '').replace(/&amp;/g, '&').trim();
+
+    const title = unescape(html.match(/<title>([\s\S]*?)<\/title>/)?.[1]);
+    const desc = unescape(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);
+    const ogTitle = unescape(html.match(/<meta property="og:title" content="([^"]*)"/)?.[1]);
+    const ogDesc = unescape(html.match(/<meta property="og:description" content="([^"]*)"/)?.[1]);
+    const twTitle = unescape(html.match(/<meta name="twitter:title" content="([^"]*)"/)?.[1]);
+    const twDesc = unescape(html.match(/<meta name="twitter:description" content="([^"]*)"/)?.[1]);
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const webPage = ld['@graph'].find((n) => n['@type'] === 'WebPage');
+
+    assert.equal(title, expectedTitle);
+    assert.equal(desc, expectedDesc);
+    assert.equal(ogTitle, expectedTitle);
+    assert.equal(ogDesc, expectedDesc);
+    assert.equal(twTitle, expectedTitle);
+    assert.equal(twDesc, expectedDesc);
+    assert.equal(webPage.name, expectedTitle);
+    assert.equal(webPage.description, expectedDesc);
+    assert.equal(title.length >= 50 && title.length <= 60, true, `Expected title 50..60 chars, got ${title.length}`);
+    assert.equal(desc.length >= 150 && desc.length <= 160, true, `Expected description 150..160 chars, got ${desc.length}`);
+  } finally {
+    fs.rmSync(tmpOut, { recursive: true, force: true });
+  }
+});
+
 test('Task S4: POST /handoff ignores cf-connecting-ip unless CGS_TRUST_CLOUDFLARE_IP=true', async () => {
   const store = createMockBlobStore();
   const seenRemoteIps = [];
