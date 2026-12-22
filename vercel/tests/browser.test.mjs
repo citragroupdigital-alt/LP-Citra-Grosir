@@ -286,25 +286,36 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
             const aboutHead = document.querySelector('.cgs-about-head');
             const aboutBody = document.querySelector('.cgs-about-body');
             const faqIntro = document.querySelector('.cgs-faq-intro');
-            const uspHead = document.querySelector('[data-section="usp"] .cgs-section-head');
+            const faqTitle = document.querySelector('#cgs-faq-title');
+            const faqLead = document.querySelector('.cgs-faq-lead');
+            const centeredHeads = [
+              '[data-section="usp"] .cgs-section-head',
+              '[data-section="categories"] .cgs-section-head',
+              '[data-section="order"] .cgs-section-head',
+              '[data-section="testimonials"] .cgs-section-head',
+              '[data-section="proofs"] .cgs-section-head',
+              '[data-section="proofs"] .cgs-section-sub',
+            ].map((s) => document.querySelector(s));
             const statItem = document.querySelector('.cgs-stat-item');
             const finalSec = document.querySelector('.cgs-final');
             const finalInner = document.querySelector('.cgs-final-inner');
-            if (!heroCopy || !heroActions || !aboutHead || !aboutBody || !faqIntro || !uspHead || !statItem || !finalSec || !finalInner) return false;
+            if (!heroCopy || !heroActions || !aboutHead || !aboutBody || !faqIntro || !faqTitle || !faqLead || centeredHeads.some((el) => !el) || !statItem || !finalSec || !finalInner) return false;
             const heroBtn = heroActions.querySelector('.cgs-button');
             if (!heroBtn) return false;
             const copyRect = heroCopy.getBoundingClientRect();
             const btnRect = heroBtn.getBoundingClientRect();
-            const expected = window.innerWidth <= 768 ? 'left' : 'center';
+            const expectedHeroAbout = window.innerWidth <= 768 ? 'left' : 'center';
             const btnAlignedOk = window.innerWidth <= 768
               ? Math.abs(btnRect.left - copyRect.left) <= 2
               : Math.abs((btnRect.left + btnRect.right) / 2 - (copyRect.left + copyRect.right) / 2) <= 2;
             return (
-              getComputedStyle(heroCopy).textAlign === expected &&
+              getComputedStyle(heroCopy).textAlign === expectedHeroAbout &&
               btnAlignedOk &&
-              getComputedStyle(aboutHead).textAlign === expected &&
-              getComputedStyle(faqIntro).textAlign === expected &&
-              getComputedStyle(uspHead).textAlign === expected &&
+              getComputedStyle(aboutHead).textAlign === expectedHeroAbout &&
+              centeredHeads.every((el) => getComputedStyle(el).textAlign === 'center') &&
+              getComputedStyle(faqIntro).textAlign === 'center' &&
+              getComputedStyle(faqTitle).textAlign === 'center' &&
+              getComputedStyle(faqLead).textAlign === 'center' &&
               getComputedStyle(statItem).textAlign === 'center' &&
               getComputedStyle(finalSec).textAlign === 'center' &&
               getComputedStyle(finalInner).alignItems === 'center' &&
@@ -370,6 +381,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
           heroH1: document.querySelector('h1')?.textContent.trim(),
+          uspH2: document.querySelector('#cgs-usp-title')?.textContent.trim(),
           orderH2: document.querySelector('#cgs-order-title')?.textContent.trim(),
           stepsOk: (() => {
             const cards = Array.from(document.querySelectorAll('.cgs-step-card'));
@@ -441,6 +453,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam, Kaos Kaki, dan Handuk untuk Reseller & Toko');
+      assert.equal(view.uspH2, 'Alasan Mitra Memilih Kami sebagai Supplier Mereka');
       assert.equal(view.orderH2, 'Lima Langkah Mudah Kulakan Grosir');
       assert.equal(view.stepsOk, true, `5 order steps (01..05 with Pembayaran) must render 1-row on desktop >=1024px and stacked on mobile <=768px at ${width}px`);
       assert.equal(view.productsH2, 'Pilihan Produk untuk Kebutuhan Toko Anda');

@@ -1615,22 +1615,11 @@ body.cgs-page {
     font-size: 0.78125rem;
   }
 
-  /* Owner mobile revision: left-align headlines, subheadlines, body & buttons (keep S10 Final CTA centered) */
-  .cgs-root main > section:not(.cgs-final) h1,
-  .cgs-root main > section:not(.cgs-final) h2,
-  .cgs-root main > section:not(.cgs-final) .cgs-section-head-center,
+  /* Owner mobile revision: left-align Hero & About blocks; keep section heads, Stats, FAQ intro & Final CTA centered */
   .cgs-hero-copy,
   .cgs-about-head,
-  .cgs-faq-intro {
+  .cgs-about-body {
     text-align: left;
-  }
-
-  .cgs-root main > section:not(.cgs-final) .cgs-section-head-center,
-  .cgs-root main > section:not(.cgs-final) .cgs-section-sub,
-  .cgs-hero-copy,
-  .cgs-about-head,
-  .cgs-about-body,
-  .cgs-faq-intro {
     margin-inline: 0;
   }
 
