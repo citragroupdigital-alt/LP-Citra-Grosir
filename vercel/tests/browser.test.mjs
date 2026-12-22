@@ -380,6 +380,16 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
           })(),
           placeholders: document.querySelectorAll('.cgs-placeholder').length,
           bannerVisible: !document.querySelector('[data-cgs-banner]').hidden,
+          bannerCompactOk: (() => {
+            const b = document.querySelector('[data-cgs-banner]');
+            if (!b || b.hidden) return false;
+            const h = b.getBoundingClientRect().height;
+            const btns = Array.from(b.querySelectorAll('button')).map((el) => el.getBoundingClientRect());
+            if (btns.length !== 3) return false;
+            const oneRow = btns.every((r) => Math.abs(r.top - btns[0].top) <= 2);
+            const maxH = window.innerWidth >= 1024 ? 72 : window.innerWidth > 768 ? 105 : 115;
+            return h <= maxH && oneRow;
+          })(),
           heroH1: document.querySelector('h1')?.textContent.trim(),
           uspH2: document.querySelector('#cgs-usp-title')?.textContent.trim(),
           orderH2: document.querySelector('#cgs-order-title')?.textContent.trim(),
@@ -452,6 +462,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       assert.equal(view.proofThumbnailOpensModalOk, true, `Clicking proof thumbnail must open lightbox with zoom-in cursor and focus on Tutup at ${width}px`);
       assert.equal(view.placeholders, 0, `Zero image placeholders expected after Hero + 6 Products + About added at ${width}px`);
       assert.equal(view.bannerVisible, true, `Standalone consent banner must be visible at ${width}px`);
+      assert.equal(view.bannerCompactOk, true, `Compact consent banner must stay slim with 1-row buttons at ${width}px`);
       assert.equal(view.heroH1, 'Supplier Pakaian Dalam, Kaos Kaki, dan Handuk untuk Reseller & Toko');
       assert.equal(view.uspH2, 'Alasan Mitra Memilih Kami sebagai Supplier Mereka');
       assert.equal(view.orderH2, 'Lima Langkah Mudah Kulakan Grosir');
