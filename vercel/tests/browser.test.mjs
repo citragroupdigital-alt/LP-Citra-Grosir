@@ -195,7 +195,7 @@ async function launchChrome() {
 }
 
 test('built Vercel site renders cleanly on desktop & mobile, shows standalone consent banner, and falls back to official WA CS without backend', { skip: !fs.existsSync(CHROME_PATH) }, async () => {
-  const { outDir } = await buildSite({ env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app' } });
+  const { outDir } = await buildSite({ env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
   const server = serveDist(outDir);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;

@@ -87,18 +87,18 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     const res = await buildSite({
       outDir: tmpOut,
       env: {
-        CGS_SITE_URL: 'https://newcitragrosir.vercel.app',
+        CGS_SITE_URL: 'https://newcitragrosir.my.id',
         VERCEL_PROJECT_PRODUCTION_URL: 'lp-citra-grosir.vercel.app',
         CGS_ROBOTS: 'noindex',
         CGS_CONSENT_MODE: 'standalone',
         CGS_BUILD_DATE: '2026-12-19',
       },
     });
-    assert.equal(res.origin, 'https://newcitragrosir.vercel.app');
+    assert.equal(res.origin, 'https://newcitragrosir.my.id');
     assert.equal(res.robots, 'noindex, nofollow');
 
     const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
-    assert.match(html, /<link rel="canonical" href="https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\/">/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\/">/);
     assert.match(html, /<h2 id="cgs-products-title">Pilihan Produk untuk<br><span>Kebutuhan Toko Anda<\/span><\/h2>/);
     assert.match(html, /Informasi Penting sebelum Mulai Kulakan<\/h2>/);
     assert.equal(fs.existsSync(path.join(tmpOut, 'assets/landing.css')), true);
@@ -120,17 +120,17 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(robotsTxt, /Disallow: \/api\//);
     assert.match(robotsTxt, /Disallow: \/wp-json\//);
     assert.doesNotMatch(robotsTxt, /^Disallow:\s*\/\s*$/m);
-    assert.match(robotsTxt, /Sitemap: https:\/\/newcitragrosir\.vercel\.app\/sitemap\.xml/);
+    assert.match(robotsTxt, /Sitemap: https:\/\/newcitragrosir\.my\.id\/sitemap\.xml/);
 
     const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
     assert.match(sitemapXml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\/<\/loc>/);
-    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\/<\/loc>/);
     assert.match(sitemapXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
     const privacyHtml = fs.readFileSync(path.join(tmpOut, 'kebijakan-privasi.html'), 'utf8');
     assert.match(privacyHtml, /<meta name="robots" content="noindex, nofollow">/);
-    assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\/">/);
+    assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\/">/);
     assert.match(privacyHtml, /\+62 812-3234-2785/);
     assert.match(privacyHtml, /CG-GA/);
     assert.match(privacyHtml, /href="\/supplier-pakaian-dalam\/"/);
@@ -141,6 +141,18 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
       true,
       'vercel.json must redirect / to /supplier-pakaian-dalam/ with 308',
     );
+    for (const oldHost of ['lp-citra-grosir.vercel.app', 'newcitragrosir.vercel.app']) {
+      assert.equal(
+        vercelCfg.redirects.some(
+          (r) =>
+            r.destination === 'https://newcitragrosir.my.id/$1' &&
+            r.statusCode === 308 &&
+            r.has?.some((h) => h.type === 'host' && h.value === oldHost),
+        ),
+        true,
+        `vercel.json must redirect ${oldHost} to https://newcitragrosir.my.id/$1 with 308`,
+      );
+    }
     assert.equal(
       vercelCfg.rewrites.some((r) => r.source === '/kebijakan-privasi' && r.destination === '/kebijakan-privasi.html'),
       true,
@@ -153,7 +165,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     );
 
     // Task G2: /llms.txt, /llms-full.txt, markdown discovery link & no public pricing
-    assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/newcitragrosir\.vercel\.app\/llms-full\.txt"/);
+    assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/newcitragrosir\.my\.id\/llms-full\.txt"/);
     assert.doesNotMatch(privacyHtml, /rel="alternate" type="text\/markdown"/);
     assert.match(robotsTxt, /Allow: \/llms\.txt/);
     assert.match(robotsTxt, /Allow: \/llms-full\.txt/);
@@ -169,16 +181,16 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(llmsTxt, /2\.000\+/);
     assert.match(llmsTxt, /40\.000\+/);
     assert.match(llmsTxt, /5 langkah kulakan/);
-    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
-    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/llms-full\.txt/);
-    assert.match(llmsTxt, /https:\/\/newcitragrosir\.vercel\.app\/kebijakan-privasi\//);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\//);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/llms-full\.txt/);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\//);
     assert.doesNotMatch(llmsTxt, /\bRp\.?\s*\d/i, 'llms.txt must never expose public Rupiah pricing');
 
     const llmsFullTxt = fs.readFileSync(path.join(tmpOut, 'llms-full.txt'), 'utf8');
     assert.match(llmsFullTxt, /^# Citra Grosir/);
     assert.match(llmsFullTxt, /## 5\. Lima Langkah Mudah Kulakan Grosir/);
     assert.match(llmsFullTxt, /4\. \*\*Pembayaran:\*\*/);
-    assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
+    assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\//);
     for (const label of ['46,5 Lusin — Denpasar', '36,5 Lusin — Denpasar', '10 Lusin — Denpasar']) {
       assert.equal(llmsFullTxt.includes(label), true, `llms-full.txt must include verified shipment summary for ${label}`);
     }
@@ -192,11 +204,11 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.doesNotMatch(llmsFullTxt, /\bRp\.?\s*\d/i, 'llms-full.txt must never expose public Rupiah pricing');
 
     // Task G3: OG 1200x630 banner, JSON-LD @graph freshness/connectivity, and 28/28 exact keywords
-    assert.match(html, /<meta property="og:image" content="https:\/\/newcitragrosir\.vercel\.app\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/newcitragrosir\.my\.id\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
     assert.match(html, /<meta property="og:image:width" content="1200">/);
     assert.match(html, /<meta property="og:image:height" content="630">/);
     assert.match(html, /<meta property="og:image:alt" content="[^"]+">/);
-    assert.match(html, /<meta name="twitter:image" content="https:\/\/newcitragrosir\.vercel\.app\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
+    assert.match(html, /<meta name="twitter:image" content="https:\/\/newcitragrosir\.my\.id\/assets\/images\/og-citra-grosir-1200x630\.jpg">/);
 
     const ogBuf = fs.readFileSync(path.join(tmpOut, 'assets/images/og-citra-grosir-1200x630.jpg'));
     assert.equal(ogBuf[0] === 0xff && ogBuf[1] === 0xd8, true, 'OG banner must be a valid JPEG');
@@ -225,16 +237,16 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
 
     const orgNode = ld['@graph'].find((n) => Array.isArray(n['@type']) && n['@type'].includes('WholesaleStore'));
     const webPageNode = ld['@graph'].find((n) => n['@type'] === 'WebPage');
-    assert.equal(orgNode.image, 'https://newcitragrosir.vercel.app/assets/images/gudang-stok.webp');
+    assert.equal(orgNode.image, 'https://newcitragrosir.my.id/assets/images/gudang-stok.webp');
     assert.equal(webPageNode.dateModified, '2026-12-19');
-    assert.equal(webPageNode.primaryImageOfPage?.url, 'https://newcitragrosir.vercel.app/assets/images/og-citra-grosir-1200x630.jpg');
+    assert.equal(webPageNode.primaryImageOfPage?.url, 'https://newcitragrosir.my.id/assets/images/og-citra-grosir-1200x630.jpg');
     assert.equal(
       Array.isArray(webPageNode.hasPart) &&
-        webPageNode.hasPart.some((p) => p['@id'] === 'https://newcitragrosir.vercel.app/supplier-pakaian-dalam/#faq'),
+        webPageNode.hasPart.some((p) => p['@id'] === 'https://newcitragrosir.my.id/supplier-pakaian-dalam/#faq'),
       true,
       'WebPage.hasPart must reference #faq',
     );
-    assert.equal(faqNode.isPartOf?.['@id'], 'https://newcitragrosir.vercel.app/supplier-pakaian-dalam/#webpage');
+    assert.equal(faqNode.isPartOf?.['@id'], 'https://newcitragrosir.my.id/supplier-pakaian-dalam/#webpage');
     assert.doesNotMatch(JSON.stringify(ld), /"Review"|"AggregateRating"/);
 
     const mainHtml = html.match(/<main[\s\S]*?<\/main>/)?.[0] || '';
@@ -767,7 +779,7 @@ test('Task S1: vercel.json sets strict CSP & security headers and built HTML has
   try {
     await buildSite({
       outDir: tmpOut,
-      env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app', CGS_CONSENT_MODE: 'external' },
+      env: { CGS_SITE_URL: 'https://newcitragrosir.my.id', CGS_CONSENT_MODE: 'external' },
     });
 
     for (const fileName of ['index.html', 'kebijakan-privasi.html']) {
@@ -805,7 +817,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
   const tsEnv = {
     ...TEST_ENV,
     TURNSTILE_SECRET: '0x4AAAAAA_fake_test_secret_value_123456',
-    TURNSTILE_HOSTNAMES: 'newcitragrosir.vercel.app',
+    TURNSTILE_HOSTNAMES: 'newcitragrosir.my.id',
   };
 
   let blobWrites = 0;
@@ -819,10 +831,10 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
   };
 
   const makeReq = (turnstileToken) =>
-    new Request('https://newcitragrosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+    new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoff', {
       method: 'POST',
       headers: {
-        origin: 'https://newcitragrosir.vercel.app',
+        origin: 'https://newcitragrosir.my.id',
         'x-real-ip': '203.0.113.42',
         'content-type': 'application/json',
       },
@@ -880,19 +892,19 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
   // 2b. Mixed-case TURNSTILE_HOSTNAMES matches lowercase result.hostname
   const mixedHostOk = createHandoffHandler({
     getStore: () => createMockBlobStore(),
-    env: { ...tsEnv, VERCEL_ENV: 'production', TURNSTILE_HOSTNAMES: 'NewCitraGrosir.vercel.app' },
+    env: { ...tsEnv, VERCEL_ENV: 'production', TURNSTILE_HOSTNAMES: 'NewCitraGrosir.my.id' },
     now: () => 1797580000,
     verifyTurnstile: (args) =>
       verifyTurnstileToken({
         ...args,
-        fetchImpl: async () => new Response(JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.vercel.app' })),
+        fetchImpl: async () => new Response(JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.my.id' })),
       }),
   });
   assert.equal((await mixedHostOk(makeReq('tok-mixed'))).status, 200);
 
   // 3. Mismatched action or hostname -> 403, 0 Blob writes
   for (const badResult of [
-    { success: true, action: 'wrong_action', hostname: 'newcitragrosir.vercel.app' },
+    { success: true, action: 'wrong_action', hostname: 'newcitragrosir.my.id' },
     { success: true, action: 'wa_handoff', hostname: 'evil.example' },
     { success: false, 'error-codes': ['timeout-or-duplicate'] },
   ]) {
@@ -941,7 +953,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
           sentUrl = String(url);
           sentBody = String(init.body);
           return new Response(
-            JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.vercel.app' }),
+            JSON.stringify({ success: true, action: 'wa_handoff', hostname: 'newcitragrosir.my.id' }),
             { status: 200 },
           );
         },
@@ -968,7 +980,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
 
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-s3-'));
   try {
-    await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app' } });
+    await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
     const cfgWithout = JSON.parse(
       fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8')
         .match(/<script id="cgs-config" type="application\/json">([\s\S]*?)<\/script>/i)[1],
@@ -977,7 +989,7 @@ test('Task S3: POST /handoff enforces Turnstile fail-closed before Blob writes w
 
     await buildSite({
       outDir: tmpOut,
-      env: { CGS_SITE_URL: 'https://newcitragrosir.vercel.app', TURNSTILE_SITEKEY: '0x4AAAAAA_sitekey_pub' },
+      env: { CGS_SITE_URL: 'https://newcitragrosir.my.id', TURNSTILE_SITEKEY: '0x4AAAAAA_sitekey_pub' },
     });
     const cfgWith = JSON.parse(
       fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8')
@@ -993,10 +1005,10 @@ test('Task S4: POST /handoff ignores cf-connecting-ip unless CGS_TRUST_CLOUDFLAR
   const store = createMockBlobStore();
   const seenRemoteIps = [];
   const makeReq = (id, headers) =>
-    new Request('https://newcitragrosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
+    new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoff', {
       method: 'POST',
       headers: {
-        origin: 'https://newcitragrosir.vercel.app',
+        origin: 'https://newcitragrosir.my.id',
         'content-type': 'application/json',
         ...headers,
       },

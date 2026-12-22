@@ -115,7 +115,7 @@ function resolveOrigin(env) {
   if (env.VERCEL_URL) {
     return new URL(`https://${env.VERCEL_URL}`).origin;
   }
-  return 'https://newcitragrosir.vercel.app';
+  return 'https://newcitragrosir.my.id';
 }
 
 /**

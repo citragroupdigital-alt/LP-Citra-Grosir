@@ -5,7 +5,7 @@ Folder mandiri (**100% self-contained**) untuk deployment landing page `/supplie
 Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scripts/seo-files.mjs`), dan browser QA (`tests/browser.test.mjs`) berada di dalam `vercel/`. Folder `wordpress/`, `apps-script/`, dan `deliverables/` tidak diubah oleh build maupun runtime ini.
 
 ## Konfigurasi Project Vercel
-- **URL Produksi:** `https://newcitragrosir.vercel.app/supplier-pakaian-dalam/` (`/` dan `lp-citra-grosir.vercel.app` redirect `308` dengan query `?gclid=` terjaga).
+- **URL Produksi:** `https://newcitragrosir.my.id/supplier-pakaian-dalam/` (`www.newcitragrosir.my.id`, `/`, `newcitragrosir.vercel.app`, dan `lp-citra-grosir.vercel.app` redirect `308` dengan query `?gclid=` terjaga).
 - **Root Directory:** `vercel`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
@@ -24,7 +24,7 @@ Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scrip
 - `CGS_SITE_URL` — opsional (mis. `https://citragrosir.com`), otomatis fallback ke `VERCEL_PROJECT_PRODUCTION_URL`.
 - `TURNSTILE_SITEKEY` — opsional; Site Key publik widget Cloudflare Turnstile (mengaktifkan loader `api.js` eksplisit di `landing.js`).
 - `TURNSTILE_SECRET` — opsional (**wajib Encrypted/Secret**); mengaktifkan verifikasi server-side `siteverify` *fail-closed* sebelum baca/tulis Blob.
-- `TURNSTILE_HOSTNAMES` — allowlist hostname yang dipisahkan koma (mis. `newcitragrosir.vercel.app`, tanpa `localhost`/`127.0.0.1` di produksi).
+- `TURNSTILE_HOSTNAMES` — allowlist hostname yang dipisahkan koma (mis. `newcitragrosir.my.id`, tanpa `localhost`/`127.0.0.1` di produksi).
 - `CGS_TRUST_CLOUDFLARE_IP` — default tidak diset/`false` (pakai `x-real-ip` Vercel); set `true` **hanya** bila trafik diproksi *orange-cloud* Cloudflare agar membaca `cf-connecting-ip`.
 
 ## Checklist Pra-Iklan & Cutover Domain (`citragrosir.com`)

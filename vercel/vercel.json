@@ -11,7 +11,18 @@
           "value": "lp-citra-grosir.vercel.app"
         }
       ],
-      "destination": "https://newcitragrosir.vercel.app/$1",
+      "destination": "https://newcitragrosir.my.id/$1",
+      "statusCode": 308
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "newcitragrosir.vercel.app"
+        }
+      ],
+      "destination": "https://newcitragrosir.my.id/$1",
       "statusCode": 308
     },
     {
