@@ -78,7 +78,7 @@ export function createHandoffHandler(deps = {}) {
         nowSec,
         salt,
         ip,
-        publicLimit: 30,
+        publicLimit: 60,
       });
       return jsonResponse(200, {
         reference_code: record.reference_code,

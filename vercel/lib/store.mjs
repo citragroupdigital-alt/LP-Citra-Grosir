@@ -28,7 +28,7 @@ function normalizeUtm(raw) {
   return out;
 }
 
-const MAX_CAS_RETRIES = 48;
+const MAX_CAS_RETRIES = 96;
 
 /**
  * Private Vercel Blob store adapter exposing the same CAS/JSON interface as Netlify Blobs.
@@ -149,7 +149,7 @@ export async function checkRateLimit(store, { scope, ip, limit, nowSec, salt }) 
  * - atomic CG-GA sequence allocation + <=24h browser token reuse inside state/allocator
  * - awaited ref/, evt/, and req/ writes before returning HTTP 200 (no waitUntil data loss)
  */
-export async function storeHandoff(store, input, { nowSec, salt, ip = '', publicLimit = 30 }) {
+export async function storeHandoff(store, input, { nowSec, salt, ip = '', publicLimit = 60 }) {
   const nowMs = nowSec * 1000;
   const nowUtc = toUtcIso(nowSec);
   const requestKey = `req/${hmacHex(salt, `${input.request_id}|${input.token}`)}`;

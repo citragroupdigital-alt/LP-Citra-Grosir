@@ -386,7 +386,7 @@
       link.setAttribute('aria-busy', 'true');
       let url = cfg.fallback;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 2500);
+      const timeout = setTimeout(() => controller.abort(), 4500);
       try {
         let tsToken = turnstileToken;
         if (cfg.turnstileSitekey && !tsToken && turnstilePromise) {

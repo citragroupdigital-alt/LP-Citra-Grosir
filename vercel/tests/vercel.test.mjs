@@ -549,7 +549,7 @@ test('Task P2: POST /handoff fails with 503 on Blob write error, shares 1 code f
   assert.equal(sharedSync.data.length, 5);
   assert.equal(sharedSync.last_change_id, 5);
 
-  // 3. Parallel burst of 35 requests from one IP enforces 30 x 200 and 5 x 429
+  // 3. Parallel burst of 65 requests from one IP enforces 60 x 200 and 5 x 429
   const burstStore = createMockBlobStore();
   const burstHandoff = createHandoffHandler({
     getStore: () => burstStore,
@@ -557,7 +557,7 @@ test('Task P2: POST /handoff fails with 503 on Blob write error, shares 1 code f
     env: TEST_ENV,
   });
   const statuses = await Promise.all(
-    Array.from({ length: 35 }, (_, idx) =>
+    Array.from({ length: 65 }, (_, idx) =>
       burstHandoff(
         new Request('https://lp-citra-grosir.vercel.app/wp-json/citra-handoff/v1/handoff', {
           method: 'POST',
@@ -578,7 +578,7 @@ test('Task P2: POST /handoff fails with 503 on Blob write error, shares 1 code f
       ).then((r) => r.status),
     ),
   );
-  assert.equal(statuses.filter((s) => s === 200).length, 30);
+  assert.equal(statuses.filter((s) => s === 200).length, 60);
   assert.equal(statuses.filter((s) => s === 429).length, 5);
 
   // 4. Short salt (< 32 chars) must fail safe with 503 matching verifySyncSecret min length
