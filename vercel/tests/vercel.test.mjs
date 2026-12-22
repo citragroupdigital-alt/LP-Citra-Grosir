@@ -179,8 +179,8 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(llmsFullTxt, /## 5\. Lima Langkah Mudah Kulakan Grosir/);
     assert.match(llmsFullTxt, /4\. \*\*Pembayaran:\*\*/);
     assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.vercel\.app\/supplier-pakaian-dalam\//);
-    for (const city of ['Banyuwangi', 'Cilacap', 'Denpasar']) {
-      assert.equal(llmsFullTxt.includes(city), true, `llms-full.txt must include verified shipment summary for ${city}`);
+    for (const label of ['46,5 Lusin — Denpasar', '36,5 Lusin — Denpasar', '10 Lusin — Denpasar']) {
+      assert.equal(llmsFullTxt.includes(label), true, `llms-full.txt must include verified shipment summary for ${label}`);
     }
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     const faqNode = ld['@graph'].find((n) => n['@type'] === 'FAQPage');
@@ -708,7 +708,7 @@ test('Task P4: llms-full.txt derives sections from <main> and compressed WebPs s
     const mutatedHtml = fs
       .readFileSync(path.join(REPO_ROOT, 'vercel/src/index.html'), 'utf8')
       .replace('<strong>70.000+</strong>', '<strong>75.000+</strong>')
-      .replaceAll('Banyuwangi', 'Malang')
+      .replace('46,5 Lusin — Denpasar', '46,5 Lusin — Malang')
       .replace('Kualitas Produk', 'Kualitas Terkurasi');
     const srcHtmlPath = path.join(tmpRoot, 'index.html');
     const outDir = path.join(tmpRoot, 'dist');
@@ -718,8 +718,8 @@ test('Task P4: llms-full.txt derives sections from <main> and compressed WebPs s
     const full = fs.readFileSync(path.join(outDir, 'llms-full.txt'), 'utf8');
     assert.match(full, /\*\*75\.000\+\*\* Produk Terjual/);
     assert.match(full, /- \*\*Kualitas Terkurasi:\*\*/);
-    assert.match(full, /Malang/);
-    assert.doesNotMatch(full, /Banyuwangi/);
+    assert.match(full, /46,5 Lusin — Malang/);
+    assert.doesNotMatch(full, /46,5 Lusin — Denpasar/);
     assert.match(full, /Contoh: Katalog grosir Bra Wanita La Paris 5588 di Citra Grosir\./);
     assert.doesNotMatch(full, /\bRp\.?\s*\d/i);
 
