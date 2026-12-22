@@ -331,7 +331,16 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
           })(),
           aboutImgLazyOk: (() => {
             const img = document.querySelector('.cgs-about-media img.cgs-photo');
-            return Boolean(img && img.getAttribute('loading') === 'lazy' && img.getAttribute('fetchpriority') !== 'high');
+            return Boolean(
+              img &&
+              img.getAttribute('loading') === 'lazy' &&
+              !img.hasAttribute('fetchpriority') &&
+              img.getAttribute('decoding') === 'async' &&
+              img.getAttribute('width') === '900' &&
+              img.getAttribute('height') === '900' &&
+              Boolean(img.getAttribute('srcset')) &&
+              Boolean(img.getAttribute('sizes'))
+            );
           })(),
           proofImgsLazyOk: (() => {
             const imgs = Array.from(document.querySelectorAll('.cgs-proof-preview img.cgs-proof-img'));
