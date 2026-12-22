@@ -1259,6 +1259,130 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
   assert.equal(recJson.data[1].status, 'no_eligible_click');
 });
 
+test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-pakaian-dalam/, formats UTM safely in col G, and logs API host', () => {
+  const code = fs.readFileSync(path.join(REPO_ROOT, 'apps-script/Code.gs'), 'utf8');
+  assert.match(code, /CG_SYNC_API_URL\s*:\s*https:\/\/newcitragrosir\.my\.id\/wp-json\/citra-handoff\/v1\/handoffs/);
+  assert.doesNotMatch(code, /https:\/\/citragrosir\.com\/wp-json\/citra-handoff\/v1\/handoffs/);
+
+  const logs = [];
+  const fakeSecret = 'z'.repeat(48);
+  const ctx = vm.createContext({
+    Date, Math, Number, String, Boolean, Array, Object, JSON, RegExp, Error, isFinite,
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => ({
+          CG_SYNC_API_URL: 'https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs',
+          CG_SYNC_API_SECRET: fakeSecret,
+          CG_SPREADSHEET_ID: 'sheet-id-123',
+          CG_LAST_CHANGE_ID: '0',
+          CG_IMPORT_RULES_VERIFIED: 'false',
+          CG_LAST_SUCCESS: '',
+        }[k] || ''),
+      }),
+    },
+    SpreadsheetApp: {
+      openById: () => ({
+        getSheets: () => ['Upload', 'Closing', 'Klik WA', 'Panduan', 'Ringkasan', 'Pengaturan'].map((n) => ({ getName: () => n })),
+        getSpreadsheetTimeZone: () => 'Asia/Jakarta',
+        getSheetByName: () => ({
+          getRange: () => ({ getDisplayValues: () => [['Kode Ref', '', '', '', '', '', '', '(bantu) Lead ID']] }),
+        }),
+      }),
+    },
+    UrlFetchApp: {
+      fetch: () => ({
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ success: true, data: [], last_change_id: 0, has_more: false }),
+      }),
+    },
+    Logger: { log: (m) => logs.push(String(m)) },
+  });
+  vm.runInContext(code, ctx);
+
+  assert.equal(ctx.cgApiHost_('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs'), 'newcitragrosir.my.id');
+  const diag = ctx.runDiagnostics();
+  assert.equal(diag.ok, true);
+  assert.equal(diag.apiHost, 'newcitragrosir.my.id');
+  assert.equal(diag.tabs.length, 6);
+  assert.equal(logs.some((l) => l.includes('newcitragrosir.my.id')), true);
+  assert.equal(logs.some((l) => l.includes(fakeSecret)), false, 'Diagnostics must never log secret');
+
+  const baseItem = {
+    id: 1,
+    reference_code: 'CG-GA260001',
+    gclid: 'G1',
+    gbraid: '',
+    wbraid: '',
+    created_at: '2026-12-22T07:00:00Z',
+    landing_page: '/supplier-pakaian-dalam/',
+    wa_context: 'final_cta',
+  };
+  const rows = ctx.cgValidateBatch_({
+    success: true,
+    has_more: false,
+    last_change_id: 4,
+    data: [
+      { ...baseItem, change_id: 1 },
+      {
+        ...baseItem,
+        change_id: 2,
+        id: 2,
+        reference_code: 'CG-GA260002',
+        landing_page: '/',
+        utm: {
+          utm_source: 'google',
+          utm_medium: 'cpc',
+          utm_campaign: 'grosir-kaos-kaki',
+          utm_term: 'supplier kaos kaki',
+          utm_content: 'rsa-1',
+        },
+      },
+      {
+        ...baseItem,
+        change_id: 3,
+        id: 3,
+        reference_code: 'CG-GA260003',
+        utm: {
+          utm_source: 'google',
+          utm_medium: '',
+          utm_campaign: '=HYPERLINK("https://evil.example","klik")',
+          utm_term: '+cmd|calc',
+          utm_content: '',
+        },
+      },
+      {
+        ...baseItem,
+        change_id: 4,
+        id: 4,
+        reference_code: 'CG-GA260004',
+        utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
+      },
+    ],
+  }, 0);
+
+  assert.equal(rows.length, 4);
+  for (const r of rows) {
+    assert.equal(r.length, 8, 'Klik WA row must remain exactly 8 columns (A:H)');
+  }
+  assert.equal(rows[0][6], 'Konteks: final_cta');
+  assert.equal(rows[1][5], '/');
+  assert.equal(rows[1][6], 'Konteks: final_cta | utm: google/cpc | camp: grosir-kaos-kaki | term: supplier kaos kaki | content: rsa-1');
+  assert.equal(rows[2][6], "Konteks: final_cta | utm: google | camp: '=HYPERLINK(\"https://evil.example\",\"klik\") | term: '+cmd/calc");
+  assert.equal(rows[3][6], 'Konteks: final_cta');
+
+  // Invalid landing_page and invalid/prototype UTM keys must throw
+  for (const bad of [
+    { ...baseItem, change_id: 10, landing_page: '/evil/' },
+    { ...baseItem, change_id: 10, utm: null },
+    { ...baseItem, change_id: 10, utm: { evil: 'x' } },
+    { ...baseItem, change_id: 10, utm: { constructor: 'x' } },
+    { ...baseItem, change_id: 10, utm: JSON.parse('{"__proto__":"x"}') },
+    { ...baseItem, change_id: 10, utm: { utm_campaign: 'x'.repeat(129) } },
+  ]) {
+    assert.throws(() => ctx.cgValidateBatch_({ success: true, has_more: false, last_change_id: 10, data: [bad] }, 0));
+  }
+});
+
 test('Task S4: POST /handoff ignores cf-connecting-ip unless CGS_TRUST_CLOUDFLARE_IP=true', async () => {
   const store = createMockBlobStore();
   const seenRemoteIps = [];

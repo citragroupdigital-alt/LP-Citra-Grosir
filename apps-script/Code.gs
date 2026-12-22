@@ -1,10 +1,10 @@
 /**
- * Citra Grosir Offline Conversion Sync & Reconciliation v1.0.0-rc2
+ * Citra Grosir Offline Conversion Sync & Reconciliation v1.1.0 (newcitragrosir.my.id + UTM)
  * Copy into a bound native Google Sheets Apps Script project (6-tab Citra Grosir workbook).
  *
  * Script Properties required:
- * - CG_SYNC_API_URL           : https://citragrosir.com/wp-json/citra-handoff/v1/handoffs
- * - CG_SYNC_API_SECRET        : 64-char secret generated via WP Admin (Citra Grosir) or CGS_SYNC_SECRET
+ * - CG_SYNC_API_URL           : https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs
+ * - CG_SYNC_API_SECRET        : 64-char secret matching CGS_SYNC_SECRET (Vercel Production) or WP Admin
  * - CG_SPREADSHEET_ID         : Target Google Sheets file ID
  * - CG_LAST_CHANGE_ID         : Initial "0" (managed monotonically by script)
  * - CG_IMPORT_RULES_VERIFIED  : Initial "false" (blocks Upload readiness until Google Ads import rules are verified)
@@ -18,8 +18,10 @@
 var CG = Object.freeze({
   tabs: ['Upload', 'Closing', 'Klik WA', 'Panduan', 'Ringkasan', 'Pengaturan'],
   timezone: 'Asia/Jakarta',
-  landingPath: '/supplier-pakaian-dalam/',
+  defaultApiHost: 'newcitragrosir.my.id',
+  landingPaths: ['/supplier-pakaian-dalam/', '/'],
   contexts: ['header', 'hero', 'category', 'faq', 'sticky', 'final_cta', 'footer'],
+  utmKeys: ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'],
   pageLimit: 100,
   syncMaxPages: 25,
   syncFetchMaxMs: 120000,
@@ -122,6 +124,41 @@ function cgCapacity_(sheet, last) {
   }
 }
 
+function cgApiHost_(url) {
+  var m = String(url || '').match(/^https:\/\/([^/:?#]+)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+function cgValidateUtm_(raw) {
+  var out = {};
+  CG.utmKeys.forEach(function(k) { out[k] = ''; });
+  if (raw === undefined) return out;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw Error('UTM tidak valid.');
+  }
+  Object.keys(raw).forEach(function(k) {
+    if (CG.utmKeys.indexOf(k) === -1) {
+      throw Error('Key UTM tidak valid.');
+    }
+    var val = raw[k] === undefined ? '' : raw[k];
+    if (typeof val !== 'string' || val.length > 128) {
+      throw Error('Nilai UTM tidak valid.');
+    }
+    out[k] = cgSafe_(val).replace(/\|/g, '/');
+  });
+  return out;
+}
+
+function cgFormatContext_(waContext, utm) {
+  var parts = [];
+  var pair = [utm.utm_source, utm.utm_medium].filter(Boolean).join('/');
+  if (pair) parts.push('utm: ' + pair);
+  if (utm.utm_campaign) parts.push('camp: ' + utm.utm_campaign);
+  if (utm.utm_term) parts.push('term: ' + utm.utm_term);
+  if (utm.utm_content) parts.push('content: ' + utm.utm_content);
+  return 'Konteks: ' + waContext + (parts.length ? ' | ' + parts.join(' | ') : '');
+}
+
 function cgValidateBatch_(response, cursor) {
   if (typeof response.has_more !== 'boolean' || !Number.isSafeInteger(response.last_change_id)) {
     throw Error('Cursor respons tidak valid.');
@@ -131,7 +168,7 @@ function cgValidateBatch_(response, cursor) {
     if (!Number.isSafeInteger(item.change_id) || item.change_id <= max ||
         !Number.isSafeInteger(item.id) || item.id < 1 ||
         !cgRef_(item.reference_code) ||
-        item.landing_page !== CG.landingPath ||
+        CG.landingPaths.indexOf(item.landing_page) === -1 ||
         !CG.contexts.includes(item.wa_context)) {
       throw Error('Record sync tidak valid.');
     }
@@ -143,6 +180,7 @@ function cgValidateBatch_(response, cursor) {
       }
       return cgSafe_(v);
     });
+    var utm = cgValidateUtm_(item.utm);
     return [
       item.reference_code,
       ids[0],
@@ -150,7 +188,7 @@ function cgValidateBatch_(response, cursor) {
       ids[2],
       cgUtc_(item.created_at),
       item.landing_page,
-      'Konteks: ' + item.wa_context,
+      cgFormatContext_(item.wa_context, utm),
       item.id,
     ];
   });
@@ -555,11 +593,14 @@ function syncWaLeadsToSheet() {
 function runDiagnostics() {
   var cfg = cgConfig_();
   var ss = cgBook_(cfg);
+  var host = cgApiHost_(cfg.url);
   var response = cgFetch_(cfg, cfg.url + '?after_change_id=' + cfg.cursor + '&limit=1');
   cgValidateBatch_(response, cfg.cursor);
+  var hostNote = host === CG.defaultApiHost ? ' (sesuai domain produksi)' : ' (berbeda dari default ' + CG.defaultApiHost + ')';
+  Logger.log('[CG] API Host aktif=' + host + hostNote + '.');
   Logger.log('[CG] Kontrak API dan enam tab OK. Cursor=' + cfg.cursor + '. Secret/data pribadi tidak dicetak.');
   Logger.log('[CG] Aturan impor diverifikasi=' + cfg.verified + '. Status terakhir: ' + (PropertiesService.getScriptProperties().getProperty('CG_LAST_SUCCESS') || 'belum'));
-  return { ok: true, tabs: CG.tabs, timezone: ss.getSpreadsheetTimeZone() };
+  return { ok: true, apiHost: host, tabs: CG.tabs, timezone: ss.getSpreadsheetTimeZone() };
 }
 
 function cgOnEdit(event) {
