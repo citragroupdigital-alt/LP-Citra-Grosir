@@ -26,14 +26,17 @@
       "statusCode": 308
     },
     {
-      "source": "/",
-      "destination": "/supplier-pakaian-dalam/",
+      "source": "/supplier-pakaian-dalam",
+      "destination": "/",
+      "statusCode": 308
+    },
+    {
+      "source": "/supplier-pakaian-dalam/",
+      "destination": "/",
       "statusCode": 308
     }
   ],
   "rewrites": [
-    { "source": "/supplier-pakaian-dalam", "destination": "/index.html" },
-    { "source": "/supplier-pakaian-dalam/", "destination": "/index.html" },
     { "source": "/kebijakan-privasi", "destination": "/kebijakan-privasi.html" },
     { "source": "/kebijakan-privasi/", "destination": "/kebijakan-privasi.html" },
     { "source": "/wp-json/citra-handoff/v1/handoff", "destination": "/api/handoff" },
@@ -95,13 +98,7 @@
       ]
     },
     {
-      "source": "/supplier-pakaian-dalam",
-      "headers": [
-        { "key": "Link", "value": "</llms-full.txt>; rel=\"alternate\"; type=\"text/markdown\"" }
-      ]
-    },
-    {
-      "source": "/supplier-pakaian-dalam/",
+      "source": "/",
       "headers": [
         { "key": "Link", "value": "</llms-full.txt>; rel=\"alternate\"; type=\"text/markdown\"" }
       ]

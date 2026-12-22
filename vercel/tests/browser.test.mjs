@@ -36,7 +36,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function serveDist(distDir) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
-    if (url.pathname === '/' || url.pathname === '/supplier-pakaian-dalam' || url.pathname === '/supplier-pakaian-dalam/') {
+    if (url.pathname === '/') {
       res.writeHead(200, { ...GLOBAL_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
       fs.createReadStream(path.join(distDir, 'index.html')).pipe(res);
       return;
@@ -214,7 +214,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
     const viewports = {};
     for (const width of [1440, 1280, 1024, 820, 768, 390, 375, 360]) {
       await chrome.setViewport(width, 900);
-      await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
+      await chrome.goto(`${baseUrl}/`);
       const view = await chrome.evalJs(`
         await document.fonts.ready;
         return {
@@ -497,7 +497,7 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth,
         h1: document.querySelector('h1')?.textContent.trim() || '',
-        backLinkOk: Boolean(document.querySelector('a[href="/supplier-pakaian-dalam/"]')),
+        backLinkOk: Boolean(document.querySelector('a[href="/"]')),
         schemaOk: scripts.length === 1 && /^\\d{4}-\\d{2}-\\d{2}$/.test(wp?.dateModified || ''),
         legalCssLoaded: Boolean(card && parseFloat(getComputedStyle(card).paddingTop) >= 20 && legalFootRow && getComputedStyle(legalFootRow).marginTop === '0px'),
         cspViolations: window.__cgsCspViolations || [],
@@ -505,13 +505,13 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
     `);
     assert.equal(privacyView.overflow, false, 'Privacy page must have 0 horizontal overflow at 360px');
     assert.match(privacyView.h1, /Kebijakan Privasi/);
-    assert.equal(privacyView.backLinkOk, true, 'Privacy page must link back to /supplier-pakaian-dalam/');
+    assert.equal(privacyView.backLinkOk, true, 'Privacy page must link back to /');
     assert.equal(privacyView.schemaOk, true, 'Privacy page must emit single valid JSON-LD with ISO dateModified');
     assert.equal(privacyView.legalCssLoaded, true, 'Privacy page styles must load cleanly from landing.css under CSP');
     assert.deepEqual(privacyView.cspViolations, [], 'Privacy page must trigger 0 CSP violations');
 
     await chrome.setViewport(1440, 900);
-    await chrome.goto(`${baseUrl}/supplier-pakaian-dalam/`);
+    await chrome.goto(`${baseUrl}/`);
     const landingCspViolations = await chrome.evalJs(`return window.__cgsCspViolations || [];`);
     assert.deepEqual(landingCspViolations, [], 'Landing page must trigger 0 CSP violations');
 

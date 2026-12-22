@@ -98,7 +98,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.equal(res.robots, 'noindex, nofollow');
 
     const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
-    assert.match(html, /<link rel="canonical" href="https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\/">/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/newcitragrosir\.my\.id\/">/);
     assert.match(html, /<h2 id="cgs-products-title">Pilihan Produk untuk<br><span>Kebutuhan Toko Anda<\/span><\/h2>/);
     assert.match(html, /Informasi Penting sebelum Mulai Kulakan<\/h2>/);
     assert.equal(fs.existsSync(path.join(tmpOut, 'assets/landing.css')), true);
@@ -124,7 +124,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
 
     const sitemapXml = fs.readFileSync(path.join(tmpOut, 'sitemap.xml'), 'utf8');
     assert.match(sitemapXml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.my\.id\/<\/loc>/);
     assert.match(sitemapXml, /<loc>https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\/<\/loc>/);
     assert.match(sitemapXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
@@ -133,14 +133,16 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(privacyHtml, /<link rel="canonical" href="https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\/">/);
     assert.match(privacyHtml, /\+62 812-3234-2785/);
     assert.match(privacyHtml, /CG-GA/);
-    assert.match(privacyHtml, /href="\/supplier-pakaian-dalam\/"/);
+    assert.match(privacyHtml, /href="\/"/);
 
     const vercelCfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'vercel/vercel.json'), 'utf8'));
-    assert.equal(
-      vercelCfg.redirects.some((r) => r.source === '/' && r.destination === '/supplier-pakaian-dalam/' && r.statusCode === 308),
-      true,
-      'vercel.json must redirect / to /supplier-pakaian-dalam/ with 308',
-    );
+    for (const legacyPath of ['/supplier-pakaian-dalam', '/supplier-pakaian-dalam/']) {
+      assert.equal(
+        vercelCfg.redirects.some((r) => r.source === legacyPath && r.destination === '/' && r.statusCode === 308),
+        true,
+        `vercel.json must redirect ${legacyPath} to / with 308`,
+      );
+    }
     for (const oldHost of ['lp-citra-grosir.vercel.app', 'newcitragrosir.vercel.app']) {
       assert.equal(
         vercelCfg.redirects.some(
@@ -181,7 +183,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(llmsTxt, /2\.000\+/);
     assert.match(llmsTxt, /40\.000\+/);
     assert.match(llmsTxt, /5 langkah kulakan/);
-    assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\//);
+    assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\//);
     assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/llms-full\.txt/);
     assert.match(llmsTxt, /https:\/\/newcitragrosir\.my\.id\/kebijakan-privasi\//);
     assert.doesNotMatch(llmsTxt, /\bRp\.?\s*\d/i, 'llms.txt must never expose public Rupiah pricing');
@@ -190,7 +192,7 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.match(llmsFullTxt, /^# Citra Grosir/);
     assert.match(llmsFullTxt, /## 5\. Lima Langkah Mudah Kulakan Grosir/);
     assert.match(llmsFullTxt, /4\. \*\*Pembayaran:\*\*/);
-    assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.my\.id\/supplier-pakaian-dalam\//);
+    assert.match(llmsFullTxt, /https:\/\/newcitragrosir\.my\.id\//);
     for (const label of ['46,5 Lusin — Denpasar', '36,5 Lusin — Denpasar', '10 Lusin — Denpasar']) {
       assert.equal(llmsFullTxt.includes(label), true, `llms-full.txt must include verified shipment summary for ${label}`);
     }
@@ -242,11 +244,11 @@ test('buildSite builds Vercel dist with production origin, Citra Red headings, a
     assert.equal(webPageNode.primaryImageOfPage?.url, 'https://newcitragrosir.my.id/assets/images/og-citra-grosir-1200x630.jpg');
     assert.equal(
       Array.isArray(webPageNode.hasPart) &&
-        webPageNode.hasPart.some((p) => p['@id'] === 'https://newcitragrosir.my.id/supplier-pakaian-dalam/#faq'),
+        webPageNode.hasPart.some((p) => p['@id'] === 'https://newcitragrosir.my.id/#faq'),
       true,
       'WebPage.hasPart must reference #faq',
     );
-    assert.equal(faqNode.isPartOf?.['@id'], 'https://newcitragrosir.my.id/supplier-pakaian-dalam/#webpage');
+    assert.equal(faqNode.isPartOf?.['@id'], 'https://newcitragrosir.my.id/#webpage');
     assert.doesNotMatch(JSON.stringify(ld), /"Review"|"AggregateRating"/);
 
     const mainHtml = html.match(/<main[\s\S]*?<\/main>/)?.[0] || '';

@@ -52,7 +52,7 @@ export function buildRobotsTxt({ origin }) {
 
 export function buildSitemapXml({ origin, buildDate }) {
   const urls = [
-    `${origin}/supplier-pakaian-dalam/`,
+    `${origin}/`,
     `${origin}/kebijakan-privasi/`,
   ];
   const entries = urls
@@ -85,7 +85,7 @@ export function buildLlmsTxt({ origin, buildDate }) {
     '',
     '## Halaman & Dokumen Resmi',
     '',
-    `- [Supplier Pakaian Dalam & Grosir Kaos Kaki](${origin}/supplier-pakaian-dalam/): Halaman utama profil supplier, 6 kategori produk grosir, 5 langkah kulakan, dokumentasi transaksi grosir nyata, dan 7 FAQ.`,
+    `- [Supplier Pakaian Dalam & Grosir Kaos Kaki](${origin}/): Halaman utama profil supplier, 6 kategori produk grosir, 5 langkah kulakan, dokumentasi transaksi grosir nyata, dan 7 FAQ.`,
     `- [Ringkasan Lengkap B2B & FAQ (Markdown)](${origin}/llms-full.txt): Representasi Markdown lengkap berisi seluruh informasi produk, skema pemesanan B2B, bukti pengiriman tersensor, dan 7 jawaban FAQ untuk sistem AI.`,
     `- [Kebijakan Privasi](${origin}/kebijakan-privasi/): Penjelasan transparan penyimpanan peramban opsional dan layanan WhatsApp resmi Citra Grosir.`,
     '- [WhatsApp Customer Service Resmi Citra Grosir](https://wa.me/6281232342785): Kanal resmi (+62 812-3234-2785) untuk meminta katalog terbaru, cek ketersediaan seri stok, dan daftar harga grosir.',
@@ -215,7 +215,7 @@ export function buildLlmsFullTxt({ origin, buildDate, sourceHtml }) {
   return [
     '# Citra Grosir — Supplier Pakaian Dalam & Grosir Kaos Kaki untuk Reseller & Toko',
     '',
-    `- **URL Kanonis:** ${origin}/supplier-pakaian-dalam/`,
+    `- **URL Kanonis:** ${origin}/`,
     `- **Kebijakan Privasi:** ${origin}/kebijakan-privasi/`,
     `- **Ringkasan Singkat (llms.txt):** ${origin}/llms.txt`,
     `- **Bahasa:** id-ID`,
@@ -252,7 +252,7 @@ export function buildLlmsFullTxt({ origin, buildDate, sourceHtml }) {
     '## 8. Kontak Resmi',
     '',
     '- **WhatsApp Customer Service Resmi:** +62 812-3234-2785 (https://wa.me/6281232342785)',
-    `- **Halaman Supplier:** ${origin}/supplier-pakaian-dalam/`,
+    `- **Halaman Supplier:** ${origin}/`,
     `- **Kebijakan Privasi:** ${origin}/kebijakan-privasi/`,
     '',
   ].join('\n');

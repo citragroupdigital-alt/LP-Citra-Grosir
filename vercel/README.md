@@ -5,7 +5,7 @@ Folder mandiri (**100% self-contained**) untuk deployment landing page `/supplie
 Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scripts/seo-files.mjs`), dan browser QA (`tests/browser.test.mjs`) berada di dalam `vercel/`. Folder `wordpress/`, `apps-script/`, dan `deliverables/` tidak diubah oleh build maupun runtime ini.
 
 ## Konfigurasi Project Vercel
-- **URL Produksi:** `https://newcitragrosir.my.id/supplier-pakaian-dalam/` (`www.newcitragrosir.my.id`, `/`, `newcitragrosir.vercel.app`, dan `lp-citra-grosir.vercel.app` redirect `308` dengan query `?gclid=` terjaga).
+- **URL Produksi:** `https://newcitragrosir.my.id/` (`www.newcitragrosir.my.id`, `/supplier-pakaian-dalam/`, `newcitragrosir.vercel.app`, dan `lp-citra-grosir.vercel.app` redirect `308` dengan query `?gclid=` terjaga; identifier internal API `landing_path` tetap `/supplier-pakaian-dalam/` untuk menjaga kompatibilitas penuh `apps-script/Code.gs`).
 - **Root Directory:** `vercel`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
@@ -34,7 +34,7 @@ Seluruh sumber HTML, CSS, JS, aset lokal (`src/`), generator SEO/AEO/GEO (`scrip
 4. **Pantau Storage Minggu Pertama Iklan:** Periksa pertumbuhan blob `ratelimit/*` dan `evt/*` di store aktif `citra-grosir-handoffs-iad1` (tambahkan Cron purge hanya bila volume blob mulai signifikan).
 
 ## Endpoint Publik, SEO/AEO/GEO & API
-- `GET /supplier-pakaian-dalam/` → Landing page utama (`200 OK`)
+- `GET /` → Landing page utama (`200 OK`; `/supplier-pakaian-dalam/` redirect `308 → /`)
 - `GET /kebijakan-privasi/` → Halaman kebijakan privasi mandiri (`200 OK`)
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt` → Berkas crawler Search & AI (`llms-full.txt` diekstrak langsung dari `<main>` `src/index.html` + JSON-LD saat build)
 - `POST /wp-json/citra-handoff/v1/handoff` → Alokasi atomik `CG-GA{YY}{NNNN}` + URL WA CS resmi `6281232342785`
