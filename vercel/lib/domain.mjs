@@ -22,7 +22,7 @@ export const CGS_UTM_KEYS = Object.freeze([
 export const CGS_CONSENT_DECISIONS = Object.freeze(['undecided', 'accepted', 'rejected']);
 
 function emptyUtm() {
-  return { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' };
+  return Object.fromEntries(CGS_UTM_KEYS.map((k) => [k, '']));
 }
 
 function validateUtm(input) {
@@ -32,7 +32,7 @@ function validateUtm(input) {
     throw new TypeError('invalid_utm');
   }
   for (const k of Object.keys(input)) {
-    if (!(k in out)) {
+    if (!CGS_UTM_KEYS.includes(k)) {
       throw new TypeError('invalid_utm');
     }
     const raw = input[k] === undefined ? '' : input[k];
@@ -105,7 +105,8 @@ export function policyVersion(env = process.env) {
 }
 
 /**
- * Validate and normalize POST /handoff JSON payload matching includes/domain.php rules.
+ * Validate and normalize POST /handoff JSON payload.
+ * Extends legacy includes/domain.php rules with Vercel 2-tier consent.decision and utm capture.
  */
 export function validateHandoffPayload(body, env = process.env) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -144,18 +145,20 @@ export function validateHandoffPayload(body, env = process.env) {
 
   const consentActive = effectiveConsentMode(env) !== 'disabled';
   const explicitRejected = rawDecision === 'rejected';
-  const isUndecided = rawDecision === 'undecided';
+  const isUndecided = consentActive && rawDecision === 'undecided';
   const storage = consentActive && !explicitRejected && !isUndecided && consent.storage === true;
   const advertising = consentActive && !explicitRejected && !isUndecided && consent.advertising === true;
   const allowActiveUrlAttr = consentActive && (advertising || isUndecided);
-  const decision = rawDecision !== undefined ? rawDecision : (advertising ? 'accepted' : 'rejected');
+  const decision = !consentActive || explicitRejected
+    ? 'rejected'
+    : (isUndecided ? 'undecided' : (advertising ? 'accepted' : 'rejected'));
 
   const token = body.token ?? '';
   if (typeof token !== 'string' || (token !== '' && !/^[a-f0-9]{64}$/.test(token))) {
     throw new TypeError('invalid_token');
   }
 
-  const parsedUtm = validateUtm(body.utm);
+  const parsedUtm = allowActiveUrlAttr ? validateUtm(body.utm) : emptyUtm();
   const click = { gclid: '', gbraid: '', wbraid: '' };
   if (allowActiveUrlAttr) {
     const input = body.click ?? {};
@@ -163,7 +166,7 @@ export function validateHandoffPayload(body, env = process.env) {
       throw new TypeError('invalid_click');
     }
     for (const k of Object.keys(input)) {
-      if (!(k in click)) {
+      if (!Object.hasOwn(click, k)) {
         throw new TypeError('invalid_click');
       }
       const val = input[k] ?? '';
@@ -173,7 +176,7 @@ export function validateHandoffPayload(body, env = process.env) {
       click[k] = val;
     }
   }
-  const utm = allowActiveUrlAttr ? parsedUtm : emptyUtm();
+  const utm = parsedUtm;
 
   const turnstileToken = body.turnstile_token === undefined ? '' : body.turnstile_token;
   if (typeof turnstileToken !== 'string' || turnstileToken.length > TURNSTILE_MAX_TOKEN_LEN) {

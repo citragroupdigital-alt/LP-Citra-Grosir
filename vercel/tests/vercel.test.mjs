@@ -1012,7 +1012,7 @@ test('Task 1: kebijakan-privasi.html documents exact localStorage keys and Cloud
     for (const staleKey of ['cgs_consent_v1', 'cgs_token_v1', 'cgs_click_v1']) {
       assert.equal(privacyHtml.includes(staleKey), false, `Privacy page must not reference stale key ${staleKey}`);
     }
-    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com', 'bila diaktifkan', 'UTM', 'kunjungan aktif', 'Tolak Opsional']) {
+    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com', 'bila diaktifkan', 'UTM', 'kunjungan aktif', 'diteruskan ke server', 'Tolak Opsional']) {
       assert.equal(privacyHtml.includes(expected), true, `Privacy page must document ${expected}`);
     }
     assert.match(privacyHtml, /cgs-token[\s\S]*?kategori <em>Iklan &amp; Atribusi<\/em>/);
@@ -1163,8 +1163,14 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
   );
   assert.equal(rDisabled.status, 200);
 
-  // 6. Invalid UTM / invalid decision -> 400
+  // 6. Invalid UTM (including prototype keys) / invalid decision -> 400
   assert.equal((await post('a8888888-8888-4888-8888-888888888888', { utm: { evil_key: 'x' } })).status, 400);
+  assert.equal((await post('a8888888-8888-4888-8888-888888888889', { utm: { toString: 'foo' } })).status, 400);
+  assert.equal((await post('a8888888-8888-4888-8888-888888888890', { utm: { constructor: 'foo' } })).status, 400);
+  assert.equal(
+    (await post('a8888888-8888-4888-8888-888888888891', { utm: JSON.parse('{"__proto__":"foo"}') })).status,
+    400,
+  );
   assert.equal((await post('a9999999-9999-4999-8999-999999999999', { utm: { utm_term: 'x'.repeat(129) } })).status, 400);
   assert.equal((await post('b1111111-1111-4111-8111-111111111111', { utm: { utm_source: 'bad\u0000val' } })).status, 400);
   assert.equal(
@@ -1178,7 +1184,22 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
     400,
   );
 
-  // 7. Verify GET /handoffs output & reconcile
+  // 6b. Spoofed decision='accepted' with advertising=false normalizes to rejected; new gclid G2 must NOT inherit G1 UTM
+  const rSpoof = await post('b4444444-4444-4444-8444-444444444444', {
+    consent: { storage: false, advertising: false, decision: 'accepted', version: 'draft-1' },
+    click: { gclid: 'SHOULD_DROP_SPOOF', gbraid: '', wbraid: '' },
+    utm: fullUtm,
+  });
+  assert.equal(rSpoof.status, 200);
+  const rAccNewClick = await post('b5555555-5555-4555-8555-555555555555', {
+    token: accTok,
+    consent: { storage: true, advertising: true, decision: 'accepted', version: 'draft-1' },
+    click: { gclid: 'GCLID_ACC_2', gbraid: '', wbraid: '' },
+    utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
+  });
+  assert.equal(rAccNewClick.status, 200);
+
+  // 7. Verify GET /handoffs output & stored consent_state audit consistency
   const syncRes = await handoffs(
     new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs?after_change_id=0&limit=20', {
       method: 'GET',
@@ -1187,9 +1208,9 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
   );
   assert.equal(syncRes.status, 200);
   const { data } = await syncRes.json();
-  assert.equal(data.length, 7);
+  assert.equal(data.length, 9);
 
-  // [0]=undecided1, [1]=undecided2, [2]=rejected, [3]=acc1, [4]=acc2, [5]=utmOnly, [6]=disabled
+  // [0]=undecided1, [1]=undecided2, [2]=rejected, [3]=acc1, [4]=acc2, [5]=utmOnly, [6]=disabled, [7]=spoof, [8]=accNewClick
   assert.equal(data[0].gclid, 'GCLID_UNDECIDED_1');
   assert.deepEqual(data[0].utm, fullUtm);
   assert.equal(data[1].gclid, '');
@@ -1204,6 +1225,15 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
   assert.deepEqual(data[5].utm, fullUtm);
   assert.equal(data[6].gclid, '');
   assert.equal(data[6].utm.utm_source, '');
+  assert.equal(data[7].gclid, '');
+  assert.equal(data[7].utm.utm_source, '');
+  assert.equal(data[8].gclid, 'GCLID_ACC_2');
+  assert.equal(data[8].utm.utm_campaign, '', 'Brand-new click G2 must not inherit UTM from G1');
+
+  const disabledRef = await store.get(`ref/${(await rDisabled.json()).reference_code}`, { type: 'json' });
+  assert.equal(disabledRef.events[0].consent_state.decision, 'rejected');
+  const spoofRef = await store.get(`ref/${(await rSpoof.json()).reference_code}`, { type: 'json' });
+  assert.equal(spoofRef.events[0].consent_state.decision, 'rejected');
 
   clock += 300;
   const paidIso = new Date((clock - 30) * 1000).toISOString().replace('.000Z', 'Z');

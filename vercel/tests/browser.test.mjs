@@ -627,18 +627,23 @@ test('Task 2: landing.js implements 2-tier GCLID and UTM attribution without pre
     await chrome.send('Fetch.enable', { patterns: [{ urlPattern: 'https://wa.me/*' }] });
     const clickWaAndWait = async () => {
       const prevCount = captured.length;
+      let off = () => {};
       const waNav = new Promise((resolve) => {
-        const off = chrome.on('Fetch.requestPaused', async (params) => {
+        off = chrome.on('Fetch.requestPaused', async (params) => {
           await chrome.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' }).catch(() => {});
           off();
           resolve();
         });
       });
       await chrome.evalJs(`document.querySelector('[data-cgs-cta="header"]').click();`);
-      await Promise.race([
-        waNav,
-        sleep(4500).then(() => { throw new Error('Timed out waiting for WA handoff'); }),
-      ]);
+      try {
+        await Promise.race([
+          waNav,
+          sleep(4500).then(() => { throw new Error('Timed out waiting for WA handoff'); }),
+        ]);
+      } finally {
+        off();
+      }
       assert.equal(captured.length, prevCount + 1, 'Expected exactly one POST /handoff per WA click');
       return captured[captured.length - 1];
     };
@@ -680,6 +685,37 @@ test('Task 2: landing.js implements 2-tier GCLID and UTM attribution without pre
     assert.match(pAccepted.token, /^[a-f0-9]{64}$/);
     assert.deepEqual(pAccepted.click, { gclid: 'EAI_TEST_1' });
     assert.deepEqual(pAccepted.utm, expectedUtm);
+
+    // (d) Same gclid with changed UTM must NOT extend cgs-click expiry; UTM-only visit preserves gclid & expiry
+    const originalExpiry = Date.now() + 45 * 86400000;
+    await chrome.evalJs(`
+      const c = JSON.parse(localStorage.getItem('cgs-click'));
+      c.expires = ${originalExpiry};
+      localStorage.setItem('cgs-click', JSON.stringify(c));
+    `);
+    await chrome.goto(`${baseUrl}/?gclid=EAI_TEST_1&utm_source=google&utm_medium=cpc&utm_campaign=grosir-kaos-kaki&utm_term=supplier+kaos+kaki&utm_content=rsa2`);
+    const afterSameClick = await chrome.evalJs(`return JSON.parse(localStorage.getItem('cgs-click'));`);
+    assert.equal(afterSameClick.expires, originalExpiry, 'Same gclid with updated UTM must not extend 90-day expiry');
+    assert.equal(afterSameClick.utm.utm_content, 'rsa2');
+
+    await chrome.goto(`${baseUrl}/?utm_source=instagram&utm_medium=bio`);
+    const afterUtmOnly = await chrome.evalJs(`return JSON.parse(localStorage.getItem('cgs-click'));`);
+    assert.deepEqual(afterUtmOnly.click, { gclid: 'EAI_TEST_1' }, 'UTM-only revisit must preserve stored gclid');
+    assert.equal(afterUtmOnly.expires, originalExpiry, 'UTM-only revisit must not extend 90-day expiry');
+    assert.equal(afterUtmOnly.utm.utm_source, 'instagram');
+
+    // (e) Tampered cgs-consent (decision=rejected, advertising=true) fails closed
+    await chrome.evalJs(`
+      localStorage.setItem('cgs-consent', JSON.stringify({
+        storage: true, advertising: true, analytics: false, decision: 'rejected',
+        version: 'draft-1', expires: ${Date.now() + 86400000}
+      }));
+    `);
+    await chrome.goto(`${baseUrl}/${adQuery}`);
+    const tamperedState = await chrome.evalJs(`return window.CitraConsent.get();`);
+    assert.equal(tamperedState.decision, 'rejected');
+    assert.equal(tamperedState.advertising, false);
+    assert.equal(tamperedState.storage, false);
   } finally {
     await chrome.close();
     server.close();

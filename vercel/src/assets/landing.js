@@ -24,7 +24,7 @@
     storage: false,
     advertising: false,
     analytics: false,
-    decision: cfg.consentMode === 'disabled' ? 'rejected' : 'undecided',
+    decision: cfg.consentMode === 'standalone' ? 'undecided' : 'rejected',
     version: cfg.policyVersion,
   };
   let memoryToken = null;
@@ -48,8 +48,15 @@
     return { click, utm };
   }
 
-  // Keep active-visit URL params in RAM only (zero localStorage writes prior to consent).
-  const initialUrlAttr = readUrlAttribution();
+  // Keep active-visit URL params in RAM only (zero localStorage writes prior to consent; skipped when disabled).
+  const initialUrlAttr = cfg.consentMode === 'disabled' ? { click: {}, utm: {} } : readUrlAttribution();
+
+  function sameShallowObj(a, b) {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every(k => Object.hasOwn(b, k) && a[k] === b[k]);
+  }
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; }
@@ -83,12 +90,15 @@
   }
 
   function applyConsent(value, persist, explicitDecision) {
-    const advertising = value.advertising === true;
-    const decision = explicitDecision || (advertising ? 'accepted' : 'rejected');
+    const safeVal = value || {};
+    const decision = explicitDecision === 'accepted' || explicitDecision === 'rejected'
+      ? explicitDecision
+      : (safeVal.advertising === true ? 'accepted' : 'rejected');
+    const advertising = decision === 'accepted' && safeVal.advertising === true;
     consent = {
       storage: advertising,
       advertising,
-      analytics: value.analytics === true,
+      analytics: safeVal.analytics === true,
       decision,
       version: cfg.policyVersion,
     };
@@ -117,33 +127,52 @@
         utm: { ...initialUrlAttr.utm },
       };
     }
-    const hasCurrent =
-      Object.keys(initialUrlAttr.click).length > 0 ||
-      Object.keys(initialUrlAttr.utm).length > 0;
-    if (hasCurrent) {
-      const old = read('cgs-click');
-      const oldClick = old?.click || {};
-      const oldUtm = old?.utm || {};
-      // Never extend existing browser click ID expiry beyond initial 90-day capture.
-      if (
-        !old ||
-        old.expires <= Date.now() ||
-        JSON.stringify(oldClick) !== JSON.stringify(initialUrlAttr.click) ||
-        JSON.stringify(oldUtm) !== JSON.stringify(initialUrlAttr.utm)
-      ) {
+    const hasNewClick = Object.keys(initialUrlAttr.click).length > 0;
+    const hasNewUtm = Object.keys(initialUrlAttr.utm).length > 0;
+    const old = read('cgs-click');
+    const oldValid = Boolean(old && old.expires > Date.now());
+    const oldClick = oldValid && old.click ? old.click : {};
+    const oldUtm = oldValid && old.utm ? old.utm : {};
+
+    if (hasNewClick) {
+      const sameClick = oldValid && sameShallowObj(oldClick, initialUrlAttr.click);
+      if (!sameClick) {
         write('cgs-click', {
           click: { ...initialUrlAttr.click },
           utm: { ...initialUrlAttr.utm },
           expires: Date.now() + 90 * DAY,
         });
+      } else if (hasNewUtm && !sameShallowObj(oldUtm, initialUrlAttr.utm)) {
+        // Never extend existing browser click ID expiry beyond initial 90-day capture.
+        write('cgs-click', {
+          click: { ...oldClick },
+          utm: { ...initialUrlAttr.utm },
+          expires: old.expires,
+        });
+      }
+    } else if (hasNewUtm) {
+      if (!oldValid) {
+        write('cgs-click', {
+          click: {},
+          utm: { ...initialUrlAttr.utm },
+          expires: Date.now() + 90 * DAY,
+        });
+      } else if (!sameShallowObj(oldUtm, initialUrlAttr.utm)) {
+        // Preserve any valid stored click ID and its original 90-day expiry on UTM-only visits.
+        write('cgs-click', {
+          click: { ...oldClick },
+          utm: { ...initialUrlAttr.utm },
+          expires: old.expires,
+        });
       }
     }
+
     const saved = read('cgs-click');
     if (saved && saved.expires > Date.now() && (saved.click || saved.utm)) {
       return { click: saved.click || {}, utm: saved.utm || {} };
     }
     remove('cgs-click');
-    return hasCurrent
+    return hasNewClick || hasNewUtm
       ? { click: { ...initialUrlAttr.click }, utm: { ...initialUrlAttr.utm } }
       : { click: {}, utm: {} };
   }
@@ -190,8 +219,10 @@
   // Initialize consent mode
   if (cfg.consentMode === 'standalone') {
     const saved = read('cgs-consent');
-    if (saved && saved.version === cfg.policyVersion && saved.expires > Date.now()) {
-      applyConsent(saved, false, saved.decision || (saved.advertising === true ? 'accepted' : 'rejected'));
+    const savedValidDecision = saved && (saved.decision === 'accepted' || saved.decision === 'rejected');
+    if (saved && saved.version === cfg.policyVersion && saved.expires > Date.now() && (savedValidDecision || saved.decision === undefined)) {
+      const resolvedDecision = savedValidDecision ? saved.decision : (saved.advertising === true ? 'accepted' : 'rejected');
+      applyConsent({ ...saved, advertising: resolvedDecision === 'accepted' && saved.advertising === true }, false, resolvedDecision);
     } else {
       remove('cgs-consent');
       remove('cgs-click');

@@ -229,13 +229,14 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
 
       let click = { ...input.click };
       const hasClick = Boolean(click.gclid || click.gbraid || click.wbraid);
+      const sameAsPrevious = Boolean(
+        previous &&
+        previous.gclid === click.gclid &&
+        previous.gbraid === click.gbraid &&
+        previous.wbraid === click.wbraid,
+      );
       let clickObservedAt = null;
       if (hasClick) {
-        const sameAsPrevious =
-          previous &&
-          previous.gclid === click.gclid &&
-          previous.gbraid === click.gbraid &&
-          previous.wbraid === click.wbraid;
         clickObservedAt = sameAsPrevious ? previous.click_observed_at : nowUtc;
       } else if (previous && input.consent.advertising) {
         click = {
@@ -248,7 +249,8 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
 
       let utm = normalizeUtm(input.utm);
       const hasUtm = CGS_UTM_KEYS.some((k) => Boolean(utm[k]));
-      if (!hasUtm && previous && input.consent.advertising && previous.utm) {
+      // Only carry forward previous UTM when staying on the same/empty click (never onto a brand-new click ID).
+      if (!hasUtm && (!hasClick || sameAsPrevious) && previous && input.consent.advertising && previous.utm) {
         utm = normalizeUtm(previous.utm);
       }
 
