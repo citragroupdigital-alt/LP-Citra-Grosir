@@ -12,6 +12,37 @@ export const CGS_ALLOWED_CTA_CONTEXTS = Object.freeze([
   'final_cta',
   'footer',
 ]);
+export const CGS_UTM_KEYS = Object.freeze([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+]);
+export const CGS_CONSENT_DECISIONS = Object.freeze(['undecided', 'accepted', 'rejected']);
+
+function emptyUtm() {
+  return { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' };
+}
+
+function validateUtm(input) {
+  const out = emptyUtm();
+  if (input === undefined) return out;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new TypeError('invalid_utm');
+  }
+  for (const k of Object.keys(input)) {
+    if (!(k in out)) {
+      throw new TypeError('invalid_utm');
+    }
+    const raw = input[k] === undefined ? '' : input[k];
+    if (typeof raw !== 'string' || raw.length > 128 || /[\u0000-\u001f\u007f]/.test(raw)) {
+      throw new TypeError('invalid_utm');
+    }
+    out[k] = raw.replace(/\s+/g, ' ').trim();
+  }
+  return out;
+}
 
 export const CGS_DEFAULT_MESSAGE =
   'Halo CS Citra Grosir, saya ingin meminta katalog dan informasi harga supplier pakaian dalam serta kaos kaki untuk kebutuhan toko/reseller saya.\n\n{reference}\n\nTerima kasih.';
@@ -83,7 +114,7 @@ export function validateHandoffPayload(body, env = process.env) {
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 8192) {
     throw new TypeError('invalid_body');
   }
-  const allowedKeys = new Set(['request_id', 'token', 'cta_context', 'landing_path', 'consent', 'click', 'turnstile_token']);
+  const allowedKeys = new Set(['request_id', 'token', 'cta_context', 'landing_path', 'consent', 'click', 'utm', 'turnstile_token']);
   for (const key of Object.keys(body)) {
     if (!allowedKeys.has(key)) {
       throw new TypeError('unknown_fields');
@@ -106,17 +137,27 @@ export function validateHandoffPayload(body, env = process.env) {
     throw new TypeError('invalid_consent');
   }
 
+  const rawDecision = consent.decision;
+  if (rawDecision !== undefined && !CGS_CONSENT_DECISIONS.includes(rawDecision)) {
+    throw new TypeError('invalid_consent');
+  }
+
   const consentActive = effectiveConsentMode(env) !== 'disabled';
-  const storage = consentActive && consent.storage === true;
-  const advertising = consentActive && consent.advertising === true;
+  const explicitRejected = rawDecision === 'rejected';
+  const isUndecided = rawDecision === 'undecided';
+  const storage = consentActive && !explicitRejected && !isUndecided && consent.storage === true;
+  const advertising = consentActive && !explicitRejected && !isUndecided && consent.advertising === true;
+  const allowActiveUrlAttr = consentActive && (advertising || isUndecided);
+  const decision = rawDecision !== undefined ? rawDecision : (advertising ? 'accepted' : 'rejected');
 
   const token = body.token ?? '';
   if (typeof token !== 'string' || (token !== '' && !/^[a-f0-9]{64}$/.test(token))) {
     throw new TypeError('invalid_token');
   }
 
+  const parsedUtm = validateUtm(body.utm);
   const click = { gclid: '', gbraid: '', wbraid: '' };
-  if (advertising) {
+  if (allowActiveUrlAttr) {
     const input = body.click ?? {};
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw new TypeError('invalid_click');
@@ -132,6 +173,7 @@ export function validateHandoffPayload(body, env = process.env) {
       click[k] = val;
     }
   }
+  const utm = allowActiveUrlAttr ? parsedUtm : emptyUtm();
 
   const turnstileToken = body.turnstile_token === undefined ? '' : body.turnstile_token;
   if (typeof turnstileToken !== 'string' || turnstileToken.length > TURNSTILE_MAX_TOKEN_LEN) {
@@ -143,10 +185,12 @@ export function validateHandoffPayload(body, env = process.env) {
     token: storage ? token : '',
     cta_context: ctaContext,
     click,
+    utm,
     turnstile_token: turnstileToken,
     consent: {
       storage,
       advertising,
+      decision,
       version: expectedPolicy,
     },
   };

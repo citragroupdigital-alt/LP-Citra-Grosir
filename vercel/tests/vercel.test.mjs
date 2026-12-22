@@ -1012,7 +1012,7 @@ test('Task 1: kebijakan-privasi.html documents exact localStorage keys and Cloud
     for (const staleKey of ['cgs_consent_v1', 'cgs_token_v1', 'cgs_click_v1']) {
       assert.equal(privacyHtml.includes(staleKey), false, `Privacy page must not reference stale key ${staleKey}`);
     }
-    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com', 'bila diaktifkan']) {
+    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com', 'bila diaktifkan', 'UTM', 'kunjungan aktif', 'Tolak Opsional']) {
       assert.equal(privacyHtml.includes(expected), true, `Privacy page must document ${expected}`);
     }
     assert.match(privacyHtml, /cgs-token[\s\S]*?kategori <em>Iklan &amp; Atribusi<\/em>/);
@@ -1053,6 +1053,180 @@ test('Task 1: index.html aligns Handuk across title, meta description, OG/Twitte
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
+});
+
+test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM without breaking reconcile', async () => {
+  const store = createMockBlobStore();
+  let clock = 1797580000;
+  const deps = { getStore: () => store, now: () => clock, env: TEST_ENV };
+  const handoff = createHandoffHandler(deps);
+  const handoffs = createHandoffsHandler(deps);
+  const reconcile = createReconcileHandler(deps);
+
+  const post = (id, overrides = {}, envOverride = null) => {
+    const h = envOverride ? createHandoffHandler({ ...deps, env: { ...TEST_ENV, ...envOverride } }) : handoff;
+    return h(
+      new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoff', {
+        method: 'POST',
+        headers: {
+          origin: 'https://newcitragrosir.my.id',
+          'x-real-ip': '203.0.113.55',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          request_id: id,
+          token: '',
+          cta_context: 'header',
+          landing_path: '/supplier-pakaian-dalam/',
+          consent: { storage: false, advertising: false, decision: 'undecided', version: 'draft-1' },
+          click: { gclid: '', gbraid: '', wbraid: '' },
+          utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
+          ...overrides,
+        }),
+      }),
+    );
+  };
+
+  const fullUtm = {
+    utm_source: 'google',
+    utm_medium: 'cpc',
+    utm_campaign: 'grosir-kaos-kaki',
+    utm_term: 'supplier kaos kaki',
+    utm_content: 'rsa-1',
+  };
+
+  // 1. undecided: keeps active-URL click + utm, forces token='' (no 24h reuse)
+  const rUndecided = await post('a1111111-1111-4111-8111-111111111111', {
+    token: 'b'.repeat(64),
+    consent: { storage: true, advertising: true, decision: 'undecided', version: 'draft-1' },
+    click: { gclid: 'GCLID_UNDECIDED_1', gbraid: '', wbraid: '' },
+    utm: fullUtm,
+  });
+  assert.equal(rUndecided.status, 200);
+  const jUndecided = await rUndecided.json();
+  const rUndecided2 = await post('a2222222-2222-4222-8222-222222222222', {
+    token: 'b'.repeat(64),
+    consent: { storage: true, advertising: true, decision: 'undecided', version: 'draft-1' },
+    click: { gclid: '', gbraid: '', wbraid: '' },
+    utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
+  });
+  assert.equal(rUndecided2.status, 200);
+  const jUndecided2 = await rUndecided2.json();
+  assert.notEqual(jUndecided2.reference_code, jUndecided.reference_code, 'undecided must never reuse browser token');
+
+  // 2. rejected: strips click + utm even if spoofed flags/payload sent
+  const rRejected = await post('a3333333-3333-4333-8333-333333333333', {
+    token: 'c'.repeat(64),
+    consent: { storage: true, advertising: true, decision: 'rejected', version: 'draft-1' },
+    click: { gclid: 'SHOULD_DROP', gbraid: '', wbraid: '' },
+    utm: fullUtm,
+  });
+  assert.equal(rRejected.status, 200);
+
+  // 3. accepted: persists + carries forward click & utm within 24h token reuse
+  const accTok = 'd'.repeat(64);
+  const rAcc1 = await post('a4444444-4444-4444-8444-444444444444', {
+    token: accTok,
+    consent: { storage: true, advertising: true, decision: 'accepted', version: 'draft-1' },
+    click: { gclid: 'GCLID_ACC_1', gbraid: '', wbraid: '' },
+    utm: fullUtm,
+  });
+  assert.equal(rAcc1.status, 200);
+  const jAcc1 = await rAcc1.json();
+  clock += 60;
+  const rAcc2 = await post('a5555555-5555-4555-8555-555555555555', {
+    token: accTok,
+    consent: { storage: true, advertising: true, decision: 'accepted', version: 'draft-1' },
+    click: { gclid: '', gbraid: '', wbraid: '' },
+    utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
+  });
+  assert.equal(rAcc2.status, 200);
+  assert.equal((await rAcc2.json()).reference_code, jAcc1.reference_code);
+
+  // 4. UTM-only event (no gclid/gbraid/wbraid) must NOT match reconcile
+  const rUtmOnly = await post('a6666666-6666-4666-8666-666666666666', {
+    consent: { storage: false, advertising: false, decision: 'undecided', version: 'draft-1' },
+    click: { gclid: '', gbraid: '', wbraid: '' },
+    utm: fullUtm,
+  });
+  const jUtmOnly = await rUtmOnly.json();
+
+  // 5. disabled mode strips click + utm even if undecided
+  const rDisabled = await post(
+    'a7777777-7777-4777-8777-777777777777',
+    {
+      consent: { storage: false, advertising: false, decision: 'undecided', version: 'draft-1' },
+      click: { gclid: 'SHOULD_DROP_DISABLED', gbraid: '', wbraid: '' },
+      utm: fullUtm,
+    },
+    { CGS_CONSENT_MODE: 'disabled' },
+  );
+  assert.equal(rDisabled.status, 200);
+
+  // 6. Invalid UTM / invalid decision -> 400
+  assert.equal((await post('a8888888-8888-4888-8888-888888888888', { utm: { evil_key: 'x' } })).status, 400);
+  assert.equal((await post('a9999999-9999-4999-8999-999999999999', { utm: { utm_term: 'x'.repeat(129) } })).status, 400);
+  assert.equal((await post('b1111111-1111-4111-8111-111111111111', { utm: { utm_source: 'bad\u0000val' } })).status, 400);
+  assert.equal(
+    (await post('b2222222-2222-4222-8222-222222222222', { utm: null })).status,
+    400,
+  );
+  assert.equal(
+    (await post('b3333333-3333-4333-8333-333333333333', {
+      consent: { storage: false, advertising: false, decision: 'maybe', version: 'draft-1' },
+    })).status,
+    400,
+  );
+
+  // 7. Verify GET /handoffs output & reconcile
+  const syncRes = await handoffs(
+    new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs?after_change_id=0&limit=20', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${TEST_ENV.CGS_SYNC_SECRET}` },
+    }),
+  );
+  assert.equal(syncRes.status, 200);
+  const { data } = await syncRes.json();
+  assert.equal(data.length, 7);
+
+  // [0]=undecided1, [1]=undecided2, [2]=rejected, [3]=acc1, [4]=acc2, [5]=utmOnly, [6]=disabled
+  assert.equal(data[0].gclid, 'GCLID_UNDECIDED_1');
+  assert.deepEqual(data[0].utm, fullUtm);
+  assert.equal(data[1].gclid, '');
+  assert.equal(data[1].utm.utm_source, '');
+  assert.equal(data[2].gclid, '');
+  assert.equal(data[2].utm.utm_source, '');
+  assert.equal(data[3].gclid, 'GCLID_ACC_1');
+  assert.deepEqual(data[3].utm, fullUtm);
+  assert.equal(data[4].gclid, 'GCLID_ACC_1');
+  assert.deepEqual(data[4].utm, fullUtm);
+  assert.equal(data[5].gclid, '');
+  assert.deepEqual(data[5].utm, fullUtm);
+  assert.equal(data[6].gclid, '');
+  assert.equal(data[6].utm.utm_source, '');
+
+  clock += 300;
+  const paidIso = new Date((clock - 30) * 1000).toISOString().replace('.000Z', 'Z');
+  const recRes = await reconcile(
+    new Request('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/reconcile', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${TEST_ENV.CGS_SYNC_SECRET}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        purchases: [
+          { key: 2, reference_code: jUndecided.reference_code, paid_at: paidIso },
+          { key: 3, reference_code: jUtmOnly.reference_code, paid_at: paidIso },
+        ],
+      }),
+    }),
+  );
+  assert.equal(recRes.status, 200);
+  const recJson = await recRes.json();
+  assert.equal(recJson.data[0].status, 'matched');
+  assert.equal(recJson.data[0].gclid, 'GCLID_UNDECIDED_1');
+  assert.equal(recJson.data[1].status, 'no_eligible_click');
 });
 
 test('Task S4: POST /handoff ignores cf-connecting-ip unless CGS_TRUST_CLOUDFLARE_IP=true', async () => {

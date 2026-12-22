@@ -18,10 +18,38 @@
   const statusEl = root.querySelector('[data-cgs-status]');
 
   const DAY = 86400000;
-  let consent = { storage: false, advertising: false, analytics: false, version: cfg.policyVersion };
+  const CLICK_KEYS = ['gclid', 'gbraid', 'wbraid'];
+  const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+  let consent = {
+    storage: false,
+    advertising: false,
+    analytics: false,
+    decision: cfg.consentMode === 'disabled' ? 'rejected' : 'undecided',
+    version: cfg.policyVersion,
+  };
   let memoryToken = null;
   let pending = false;
   let toastTimer = null;
+
+  function readUrlAttribution() {
+    const params = new URLSearchParams(location.search);
+    const click = {};
+    for (const key of CLICK_KEYS) {
+      const value = params.get(key);
+      if (value && /^[A-Za-z0-9_-]{1,512}$/.test(value)) click[key] = value;
+    }
+    const utm = {};
+    for (const key of UTM_KEYS) {
+      const raw = params.get(key);
+      if (!raw) continue;
+      const clean = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+      if (clean && clean.length <= 128) utm[key] = clean;
+    }
+    return { click, utm };
+  }
+
+  // Keep active-visit URL params in RAM only (zero localStorage writes prior to consent).
+  const initialUrlAttr = readUrlAttribution();
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; }
@@ -54,11 +82,14 @@
     root.classList.toggle('cgs-has-banner', bannerVisible);
   }
 
-  function applyConsent(value, persist) {
+  function applyConsent(value, persist, explicitDecision) {
+    const advertising = value.advertising === true;
+    const decision = explicitDecision || (advertising ? 'accepted' : 'rejected');
     consent = {
-      storage: value.advertising === true,
-      advertising: value.advertising === true,
+      storage: advertising,
+      advertising,
       analytics: value.analytics === true,
+      decision,
       version: cfg.policyVersion,
     };
     if (!consent.advertising) {
@@ -73,28 +104,48 @@
     if (consentDialog && consentDialog.open) consentDialog.close();
     syncOverlays();
     window.dispatchEvent(new CustomEvent('cgs:consent', { detail: { ...consent } }));
-    captureClick();
+    if (consent.advertising) captureAttribution();
   }
 
-  function captureClick() {
-    if (!consent.advertising) return {};
-    const params = new URLSearchParams(location.search);
-    const current = {};
-    for (const key of ['gclid', 'gbraid', 'wbraid']) {
-      const value = params.get(key);
-      if (value && /^[A-Za-z0-9_-]{1,512}$/.test(value)) current[key] = value;
+  function captureAttribution() {
+    if (cfg.consentMode === 'disabled' || consent.decision === 'rejected') {
+      return { click: {}, utm: {} };
     }
-    if (Object.keys(current).length) {
+    if (consent.decision === 'undecided') {
+      return {
+        click: { ...initialUrlAttr.click },
+        utm: { ...initialUrlAttr.utm },
+      };
+    }
+    const hasCurrent =
+      Object.keys(initialUrlAttr.click).length > 0 ||
+      Object.keys(initialUrlAttr.utm).length > 0;
+    if (hasCurrent) {
       const old = read('cgs-click');
+      const oldClick = old?.click || {};
+      const oldUtm = old?.utm || {};
       // Never extend existing browser click ID expiry beyond initial 90-day capture.
-      if (!old || old.expires <= Date.now() || JSON.stringify(old.click) !== JSON.stringify(current)) {
-        write('cgs-click', { click: current, expires: Date.now() + 90 * DAY });
+      if (
+        !old ||
+        old.expires <= Date.now() ||
+        JSON.stringify(oldClick) !== JSON.stringify(initialUrlAttr.click) ||
+        JSON.stringify(oldUtm) !== JSON.stringify(initialUrlAttr.utm)
+      ) {
+        write('cgs-click', {
+          click: { ...initialUrlAttr.click },
+          utm: { ...initialUrlAttr.utm },
+          expires: Date.now() + 90 * DAY,
+        });
       }
     }
     const saved = read('cgs-click');
-    if (saved && saved.expires > Date.now() && saved.click) return saved.click;
+    if (saved && saved.expires > Date.now() && (saved.click || saved.utm)) {
+      return { click: saved.click || {}, utm: saved.utm || {} };
+    }
     remove('cgs-click');
-    return Object.keys(current).length ? current : {};
+    return hasCurrent
+      ? { click: { ...initialUrlAttr.click }, utm: { ...initialUrlAttr.utm } }
+      : { click: {}, utm: {} };
   }
 
   function getBrowserToken() {
@@ -126,7 +177,10 @@
 
   window.CitraConsent = Object.freeze({
     set(value) {
-      if (cfg.consentMode === 'external') applyConsent(value || {}, false);
+      if (cfg.consentMode === 'external') {
+        const next = value || {};
+        applyConsent(next, false, next.advertising === true ? 'accepted' : 'rejected');
+      }
     },
     get() {
       return { ...consent };
@@ -137,7 +191,7 @@
   if (cfg.consentMode === 'standalone') {
     const saved = read('cgs-consent');
     if (saved && saved.version === cfg.policyVersion && saved.expires > Date.now()) {
-      applyConsent(saved, false);
+      applyConsent(saved, false, saved.decision || (saved.advertising === true ? 'accepted' : 'rejected'));
     } else {
       remove('cgs-consent');
       remove('cgs-click');
@@ -157,13 +211,14 @@
   const rejectBtn = root.querySelector('[data-cgs-reject]');
   const acceptBtn = root.querySelector('[data-cgs-accept]');
   const saveBtn = root.querySelector('[data-cgs-save]');
-  if (rejectBtn) rejectBtn.addEventListener('click', () => applyConsent({}, true));
-  if (acceptBtn) acceptBtn.addEventListener('click', () => applyConsent({ advertising: true, analytics: true }, true));
+  if (rejectBtn) rejectBtn.addEventListener('click', () => applyConsent({}, true, 'rejected'));
+  if (acceptBtn) acceptBtn.addEventListener('click', () => applyConsent({ advertising: true, analytics: true }, true, 'accepted'));
   if (saveBtn && consentDialog) {
-    saveBtn.addEventListener('click', () => applyConsent({
-      advertising: Boolean(consentDialog.querySelector('[name="cgs-advertising"]')?.checked),
-      analytics: Boolean(consentDialog.querySelector('[name="cgs-analytics"]')?.checked),
-    }, true));
+    saveBtn.addEventListener('click', () => {
+      const advertising = Boolean(consentDialog.querySelector('[name="cgs-advertising"]')?.checked);
+      const analytics = Boolean(consentDialog.querySelector('[name="cgs-analytics"]')?.checked);
+      applyConsent({ advertising, analytics }, true, advertising ? 'accepted' : 'rejected');
+    });
   }
 
   function bindDialog(dialogEl, closeSelectors) {
@@ -314,13 +369,15 @@
         }
         const headers = { 'Content-Type': 'application/json' };
         if (cfg.nonce) headers['X-WP-Nonce'] = cfg.nonce;
+        const attr = captureAttribution();
         const payload = {
           request_id: randomHex(24),
           token: getBrowserToken(),
           cta_context: link.dataset.cgsCta,
           landing_path: cfg.landingPath || '/supplier-pakaian-dalam/',
           consent,
-          click: captureClick(),
+          click: attr.click,
+          utm: attr.utm,
         };
         if (cfg.turnstileSitekey) payload.turnstile_token = tsToken || '';
         const response = await fetch(cfg.endpoint, {

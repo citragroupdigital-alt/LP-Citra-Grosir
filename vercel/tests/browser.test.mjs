@@ -572,3 +572,116 @@ test('built Vercel site renders cleanly on desktop & mobile, shows standalone co
     server.close();
   }
 });
+
+test('Task 2: landing.js implements 2-tier GCLID and UTM attribution without pre-consent localStorage', { skip: !fs.existsSync(CHROME_PATH) }, async () => {
+  const { outDir } = await buildSite({ env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
+  const captured = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'POST' && url.pathname === '/wp-json/citra-handoff/v1/handoff') {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        captured.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        const expiresAt = new Date(Date.now() + 86400000).toISOString().replace('.000Z', 'Z');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store, max-age=0' });
+        res.end(JSON.stringify({
+          reference_code: 'CG-GA260001',
+          expires_at: expiresAt,
+          wa_url: 'https://wa.me/6281232342785?text=Kode%20Referensi%3A%20CG-GA260001',
+        }));
+      });
+      return;
+    }
+    if (url.pathname === '/') {
+      res.writeHead(200, { ...GLOBAL_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
+      fs.createReadStream(path.join(outDir, 'index.html')).pipe(res);
+      return;
+    }
+    if (url.pathname.startsWith('/assets/')) {
+      const rel = url.pathname.slice('/assets/'.length).replace(/\.\./g, '');
+      const full = path.join(outDir, 'assets', rel);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+        const ext = path.extname(full).toLowerCase();
+        res.writeHead(200, { ...GLOBAL_HEADERS, 'Content-Type': MIME[ext] || 'application/octet-stream' });
+        fs.createReadStream(full).pipe(res);
+        return;
+      }
+    }
+    res.writeHead(404);
+    res.end('Not Found');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const adQuery = '?gclid=EAI_TEST_1&utm_source=google&utm_medium=cpc&utm_campaign=grosir-kaos-kaki&utm_term=supplier+kaos+kaki&utm_content=rsa1';
+  const expectedUtm = {
+    utm_source: 'google',
+    utm_medium: 'cpc',
+    utm_campaign: 'grosir-kaos-kaki',
+    utm_term: 'supplier kaos kaki',
+    utm_content: 'rsa1',
+  };
+  const chrome = await launchChrome();
+
+  try {
+    await chrome.send('Fetch.enable', { patterns: [{ urlPattern: 'https://wa.me/*' }] });
+    const clickWaAndWait = async () => {
+      const prevCount = captured.length;
+      const waNav = new Promise((resolve) => {
+        const off = chrome.on('Fetch.requestPaused', async (params) => {
+          await chrome.send('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' }).catch(() => {});
+          off();
+          resolve();
+        });
+      });
+      await chrome.evalJs(`document.querySelector('[data-cgs-cta="header"]').click();`);
+      await Promise.race([
+        waNav,
+        sleep(4500).then(() => { throw new Error('Timed out waiting for WA handoff'); }),
+      ]);
+      assert.equal(captured.length, prevCount + 1, 'Expected exactly one POST /handoff per WA click');
+      return captured[captured.length - 1];
+    };
+
+    // (a) undecided: active URL click + utm sent from RAM with ZERO localStorage writes
+    await chrome.goto(`${baseUrl}/${adQuery}`);
+    const lsUndecidedBefore = await chrome.evalJs(`return localStorage.length;`);
+    assert.equal(lsUndecidedBefore, 0, 'Pre-consent load must not write localStorage');
+    const pUndecided = await clickWaAndWait();
+    const lsUndecidedAfter = await chrome.evalJs(`return localStorage.length;`);
+    assert.equal(lsUndecidedAfter, 0, 'Undecided WA click must not write localStorage');
+    assert.equal(pUndecided.consent.decision, 'undecided');
+    assert.equal(pUndecided.token, '');
+    assert.deepEqual(pUndecided.click, { gclid: 'EAI_TEST_1' });
+    assert.deepEqual(pUndecided.utm, expectedUtm);
+
+    // (b) rejected: Tolak Opsional blocks click, utm, and storage completely
+    await chrome.goto(`${baseUrl}/${adQuery}`);
+    await chrome.evalJs(`document.querySelector('[data-cgs-reject]').click();`);
+    const pRejected = await clickWaAndWait();
+    const rejectedStorage = await chrome.evalJs(`return { click: localStorage.getItem('cgs-click'), token: localStorage.getItem('cgs-token') };`);
+    assert.equal(rejectedStorage.click, null);
+    assert.equal(rejectedStorage.token, null);
+    assert.equal(pRejected.consent.decision, 'rejected');
+    assert.equal(pRejected.token, '');
+    assert.deepEqual(pRejected.click, {});
+    assert.deepEqual(pRejected.utm, {});
+
+    // (c) accepted: persists click + utm in cgs-click and carries across stripped URL navigation
+    await chrome.evalJs(`localStorage.clear();`);
+    await chrome.goto(`${baseUrl}/${adQuery}`);
+    await chrome.evalJs(`document.querySelector('[data-cgs-accept]').click();`);
+    const savedClick = await chrome.evalJs(`return JSON.parse(localStorage.getItem('cgs-click') || 'null');`);
+    assert.deepEqual(savedClick?.click, { gclid: 'EAI_TEST_1' });
+    assert.deepEqual(savedClick?.utm, expectedUtm);
+    await chrome.goto(`${baseUrl}/`);
+    const pAccepted = await clickWaAndWait();
+    assert.equal(pAccepted.consent.decision, 'accepted');
+    assert.match(pAccepted.token, /^[a-f0-9]{64}$/);
+    assert.deepEqual(pAccepted.click, { gclid: 'EAI_TEST_1' });
+    assert.deepEqual(pAccepted.utm, expectedUtm);
+  } finally {
+    await chrome.close();
+    server.close();
+  }
+});

@@ -8,6 +8,7 @@ import {
 } from '@vercel/blob';
 import {
   CGS_LANDING_PATH,
+  CGS_UTM_KEYS,
   clientIp,
   formatReferenceCode,
   hmacHex,
@@ -18,6 +19,14 @@ import {
   toUtcIso,
   verifySyncSecret,
 } from './domain.mjs';
+
+function normalizeUtm(raw) {
+  const out = {};
+  for (const k of CGS_UTM_KEYS) {
+    out[k] = typeof raw?.[k] === 'string' ? raw[k] : '';
+  }
+  return out;
+}
 
 const MAX_CAS_RETRIES = 48;
 
@@ -237,6 +246,12 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
         clickObservedAt = previous.click_observed_at || null;
       }
 
+      let utm = normalizeUtm(input.utm);
+      const hasUtm = CGS_UTM_KEYS.some((k) => Boolean(utm[k]));
+      if (!hasUtm && previous && input.consent.advertising && previous.utm) {
+        utm = normalizeUtm(previous.utm);
+      }
+
       events.push({
         change_id: allocation.changeId,
         handoff_at: nowUtc,
@@ -244,6 +259,7 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
         gclid: click.gclid,
         gbraid: click.gbraid,
         wbraid: click.wbraid,
+        utm,
         cta_context: input.cta_context,
         consent_state: input.consent,
       });
@@ -256,7 +272,7 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
           updated_at: nowUtc,
           events,
         },
-        value: { click, clickObservedAt },
+        value: { click, clickObservedAt, utm },
       };
     },
   );
@@ -277,6 +293,7 @@ export async function storeHandoff(store, input, { nowSec, salt, ip = '', public
         gclid: eventClick.click.gclid,
         gbraid: eventClick.click.gbraid,
         wbraid: eventClick.click.wbraid,
+        utm: eventClick.utm,
         created_at: eventClick.clickObservedAt || nowUtc,
         handoff_at: nowUtc,
         landing_page: CGS_LANDING_PATH,
