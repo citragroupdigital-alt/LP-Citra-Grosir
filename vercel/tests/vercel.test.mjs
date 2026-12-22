@@ -55,7 +55,7 @@ function createMockBlobStore(delays = {}) {
   };
 }
 
-function loadAppsScriptHelpers() {
+function loadAppsScriptHelpers(extraGlobals = {}) {
   const code = fs.readFileSync(path.join(REPO_ROOT, 'apps-script/Code.gs'), 'utf8');
   const ctx = vm.createContext({
     Date,
@@ -69,6 +69,7 @@ function loadAppsScriptHelpers() {
     RegExp,
     Error,
     isFinite,
+    ...extraGlobals,
   });
   vm.runInContext(code, ctx);
   return ctx;
@@ -1207,8 +1208,13 @@ test('Task 2: backend enforces 2-tier consent.decision and validates/stores UTM 
     }),
   );
   assert.equal(syncRes.status, 200);
-  const { data } = await syncRes.json();
+  const syncJsonForGas = await syncRes.json();
+  const { data } = syncJsonForGas;
   assert.equal(data.length, 9);
+  const gasE2e = loadAppsScriptHelpers();
+  const gasRowsE2e = gasE2e.cgValidateBatch_(JSON.parse(JSON.stringify(syncJsonForGas)), 0);
+  assert.equal(gasRowsE2e.length, 9);
+  assert.match(gasRowsE2e[0][6], /utm: google\/cpc \| camp: grosir-kaos-kaki \| term: supplier kaos kaki \| content: rsa-1$/);
 
   // [0]=undecided1, [1]=undecided2, [2]=rejected, [3]=acc1, [4]=acc2, [5]=utmOnly, [6]=disabled, [7]=spoof, [8]=accNewClick
   assert.equal(data[0].gclid, 'GCLID_UNDECIDED_1');
@@ -1266,12 +1272,11 @@ test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-paka
 
   const logs = [];
   const fakeSecret = 'z'.repeat(48);
-  const ctx = vm.createContext({
-    Date, Math, Number, String, Boolean, Array, Object, JSON, RegExp, Error, isFinite,
+  const makeCtx = (url, statusCode = 200) => loadAppsScriptHelpers({
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => ({
-          CG_SYNC_API_URL: 'https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs',
+          CG_SYNC_API_URL: url,
           CG_SYNC_API_SECRET: fakeSecret,
           CG_SPREADSHEET_ID: 'sheet-id-123',
           CG_LAST_CHANGE_ID: '0',
@@ -1291,21 +1296,29 @@ test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-paka
     },
     UrlFetchApp: {
       fetch: () => ({
-        getResponseCode: () => 200,
+        getResponseCode: () => statusCode,
         getContentText: () => JSON.stringify({ success: true, data: [], last_change_id: 0, has_more: false }),
       }),
     },
     Logger: { log: (m) => logs.push(String(m)) },
   });
-  vm.runInContext(code, ctx);
+  const ctx = makeCtx('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs');
 
   assert.equal(ctx.cgApiHost_('https://newcitragrosir.my.id/wp-json/citra-handoff/v1/handoffs'), 'newcitragrosir.my.id');
+  assert.equal(ctx.cgApiHost_('https://newcitragrosir.my.id:8443/wp-json/citra-handoff/v1/handoffs'), 'newcitragrosir.my.id:8443');
+  assert.equal(ctx.cgApiHost_('https://user:pass@example.test/wp-json/citra-handoff/v1/handoffs'), 'example.test');
   const diag = ctx.runDiagnostics();
   assert.equal(diag.ok, true);
   assert.equal(diag.apiHost, 'newcitragrosir.my.id');
   assert.equal(diag.tabs.length, 6);
-  assert.equal(logs.some((l) => l.includes('newcitragrosir.my.id')), true);
+  assert.equal(logs.some((l) => l.includes('newcitragrosir.my.id (sesuai domain produksi)')), true);
   assert.equal(logs.some((l) => l.includes(fakeSecret)), false, 'Diagnostics must never log secret');
+
+  // Non-default host/port must still log active host even when cgFetch_ fails
+  logs.length = 0;
+  const oldHostCtx = makeCtx('https://newcitragrosir.my.id:8443/wp-json/citra-handoff/v1/handoffs', 404);
+  assert.throws(() => oldHostCtx.runDiagnostics(), /API HTTP 404/);
+  assert.equal(logs.some((l) => l.includes('newcitragrosir.my.id:8443 (berbeda dari default newcitragrosir.my.id)')), true);
 
   const baseItem = {
     id: 1,
@@ -1320,7 +1333,7 @@ test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-paka
   const rows = ctx.cgValidateBatch_({
     success: true,
     has_more: false,
-    last_change_id: 4,
+    last_change_id: 5,
     data: [
       { ...baseItem, change_id: 1 },
       {
@@ -1355,12 +1368,19 @@ test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-paka
         change_id: 4,
         id: 4,
         reference_code: 'CG-GA260004',
+        utm: { utm_source: '', utm_medium: 'cpc', utm_campaign: '', utm_term: '', utm_content: '' },
+      },
+      {
+        ...baseItem,
+        change_id: 5,
+        id: 5,
+        reference_code: 'CG-GA260005',
         utm: { utm_source: '', utm_medium: '', utm_campaign: '', utm_term: '', utm_content: '' },
       },
     ],
   }, 0);
 
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   for (const r of rows) {
     assert.equal(r.length, 8, 'Klik WA row must remain exactly 8 columns (A:H)');
   }
@@ -1368,16 +1388,19 @@ test('Task 3: Code.gs targets newcitragrosir.my.id, accepts / and /supplier-paka
   assert.equal(rows[1][5], '/');
   assert.equal(rows[1][6], 'Konteks: final_cta | utm: google/cpc | camp: grosir-kaos-kaki | term: supplier kaos kaki | content: rsa-1');
   assert.equal(rows[2][6], "Konteks: final_cta | utm: google | camp: '=HYPERLINK(\"https://evil.example\",\"klik\") | term: '+cmd/calc");
-  assert.equal(rows[3][6], 'Konteks: final_cta');
+  assert.equal(rows[3][6], 'Konteks: final_cta | medium: cpc');
+  assert.equal(rows[4][6], 'Konteks: final_cta');
 
   // Invalid landing_page and invalid/prototype UTM keys must throw
   for (const bad of [
     { ...baseItem, change_id: 10, landing_page: '/evil/' },
     { ...baseItem, change_id: 10, utm: null },
+    { ...baseItem, change_id: 10, utm: [] },
     { ...baseItem, change_id: 10, utm: { evil: 'x' } },
     { ...baseItem, change_id: 10, utm: { constructor: 'x' } },
     { ...baseItem, change_id: 10, utm: JSON.parse('{"__proto__":"x"}') },
     { ...baseItem, change_id: 10, utm: { utm_campaign: 'x'.repeat(129) } },
+    { ...baseItem, change_id: 10, utm: { utm_source: 123 } },
   ]) {
     assert.throws(() => ctx.cgValidateBatch_({ success: true, has_more: false, last_change_id: 10, data: [bad] }, 0));
   }

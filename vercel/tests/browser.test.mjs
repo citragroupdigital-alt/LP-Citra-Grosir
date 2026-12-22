@@ -686,6 +686,10 @@ test('Task 2: landing.js implements 2-tier GCLID and UTM attribution without pre
     assert.deepEqual(pAccepted.click, { gclid: 'EAI_TEST_1' });
     assert.deepEqual(pAccepted.utm, expectedUtm);
 
+    // Second click within 24h reuses exact same browser token (cgs-token)
+    const pAccepted2 = await clickWaAndWait();
+    assert.equal(pAccepted2.token, pAccepted.token, 'Second accepted WA click within 24h must reuse same cgs-token');
+
     // (d) Same gclid with changed UTM must NOT extend cgs-click expiry; UTM-only visit preserves gclid & expiry
     const originalExpiry = Date.now() + 45 * 86400000;
     await chrome.evalJs(`

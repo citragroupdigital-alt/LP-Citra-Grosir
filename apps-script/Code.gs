@@ -125,19 +125,22 @@ function cgCapacity_(sheet, last) {
 }
 
 function cgApiHost_(url) {
-  var m = String(url || '').match(/^https:\/\/([^/:?#]+)/i);
-  return m ? m[1].toLowerCase() : '';
+  var m = String(url || '').match(/^https:\/\/([^/?#]+)/i);
+  if (!m) return '';
+  var authority = m[1];
+  var at = authority.lastIndexOf('@');
+  return (at >= 0 ? authority.slice(at + 1) : authority).toLowerCase();
 }
 
 function cgValidateUtm_(raw) {
-  var out = {};
+  var out = Object.create(null);
   CG.utmKeys.forEach(function(k) { out[k] = ''; });
   if (raw === undefined) return out;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Error('UTM tidak valid.');
   }
   Object.keys(raw).forEach(function(k) {
-    if (CG.utmKeys.indexOf(k) === -1) {
+    if (!CG.utmKeys.includes(k)) {
       throw Error('Key UTM tidak valid.');
     }
     var val = raw[k] === undefined ? '' : raw[k];
@@ -151,8 +154,9 @@ function cgValidateUtm_(raw) {
 
 function cgFormatContext_(waContext, utm) {
   var parts = [];
-  var pair = [utm.utm_source, utm.utm_medium].filter(Boolean).join('/');
-  if (pair) parts.push('utm: ' + pair);
+  if (utm.utm_source && utm.utm_medium) parts.push('utm: ' + utm.utm_source + '/' + utm.utm_medium);
+  else if (utm.utm_source) parts.push('utm: ' + utm.utm_source);
+  else if (utm.utm_medium) parts.push('medium: ' + utm.utm_medium);
   if (utm.utm_campaign) parts.push('camp: ' + utm.utm_campaign);
   if (utm.utm_term) parts.push('term: ' + utm.utm_term);
   if (utm.utm_content) parts.push('content: ' + utm.utm_content);
@@ -168,7 +172,7 @@ function cgValidateBatch_(response, cursor) {
     if (!Number.isSafeInteger(item.change_id) || item.change_id <= max ||
         !Number.isSafeInteger(item.id) || item.id < 1 ||
         !cgRef_(item.reference_code) ||
-        CG.landingPaths.indexOf(item.landing_page) === -1 ||
+        !CG.landingPaths.includes(item.landing_page) ||
         !CG.contexts.includes(item.wa_context)) {
       throw Error('Record sync tidak valid.');
     }
@@ -592,12 +596,12 @@ function syncWaLeadsToSheet() {
 
 function runDiagnostics() {
   var cfg = cgConfig_();
-  var ss = cgBook_(cfg);
   var host = cgApiHost_(cfg.url);
-  var response = cgFetch_(cfg, cfg.url + '?after_change_id=' + cfg.cursor + '&limit=1');
-  cgValidateBatch_(response, cfg.cursor);
   var hostNote = host === CG.defaultApiHost ? ' (sesuai domain produksi)' : ' (berbeda dari default ' + CG.defaultApiHost + ')';
   Logger.log('[CG] API Host aktif=' + host + hostNote + '.');
+  var ss = cgBook_(cfg);
+  var response = cgFetch_(cfg, cfg.url + '?after_change_id=' + cfg.cursor + '&limit=1');
+  cgValidateBatch_(response, cfg.cursor);
   Logger.log('[CG] Kontrak API dan enam tab OK. Cursor=' + cfg.cursor + '. Secret/data pribadi tidak dicetak.');
   Logger.log('[CG] Aturan impor diverifikasi=' + cfg.verified + '. Status terakhir: ' + (PropertiesService.getScriptProperties().getProperty('CG_LAST_SUCCESS') || 'belum'));
   return { ok: true, apiHost: host, tabs: CG.tabs, timezone: ss.getSpreadsheetTimeZone() };
