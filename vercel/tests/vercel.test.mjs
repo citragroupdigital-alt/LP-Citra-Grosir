@@ -1012,9 +1012,10 @@ test('Task 1: kebijakan-privasi.html documents exact localStorage keys and Cloud
     for (const staleKey of ['cgs_consent_v1', 'cgs_token_v1', 'cgs_click_v1']) {
       assert.equal(privacyHtml.includes(staleKey), false, `Privacy page must not reference stale key ${staleKey}`);
     }
-    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com']) {
+    for (const expected of ['cgs-consent', 'cgs-token', 'cgs-click', 'Cloudflare Turnstile', 'challenges.cloudflare.com', 'bila diaktifkan']) {
       assert.equal(privacyHtml.includes(expected), true, `Privacy page must document ${expected}`);
     }
+    assert.match(privacyHtml, /cgs-token[\s\S]*?kategori <em>Iklan &amp; Atribusi<\/em>/);
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
@@ -1028,14 +1029,14 @@ test('Task 1: index.html aligns Handuk across title, meta description, OG/Twitte
   try {
     await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
     const html = fs.readFileSync(path.join(tmpOut, 'index.html'), 'utf8');
-    const unescape = (s) => String(s || '').replace(/&amp;/g, '&').trim();
+    const decodeAmp = (s) => String(s || '').replace(/&amp;/g, '&').trim();
 
-    const title = unescape(html.match(/<title>([\s\S]*?)<\/title>/)?.[1]);
-    const desc = unescape(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);
-    const ogTitle = unescape(html.match(/<meta property="og:title" content="([^"]*)"/)?.[1]);
-    const ogDesc = unescape(html.match(/<meta property="og:description" content="([^"]*)"/)?.[1]);
-    const twTitle = unescape(html.match(/<meta name="twitter:title" content="([^"]*)"/)?.[1]);
-    const twDesc = unescape(html.match(/<meta name="twitter:description" content="([^"]*)"/)?.[1]);
+    const title = decodeAmp(html.match(/<title>([\s\S]*?)<\/title>/)?.[1]);
+    const desc = decodeAmp(html.match(/<meta name="description" content="([^"]*)"/)?.[1]);
+    const ogTitle = decodeAmp(html.match(/<meta property="og:title" content="([^"]*)"/)?.[1]);
+    const ogDesc = decodeAmp(html.match(/<meta property="og:description" content="([^"]*)"/)?.[1]);
+    const twTitle = decodeAmp(html.match(/<meta name="twitter:title" content="([^"]*)"/)?.[1]);
+    const twDesc = decodeAmp(html.match(/<meta name="twitter:description" content="([^"]*)"/)?.[1]);
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     const webPage = ld['@graph'].find((n) => n['@type'] === 'WebPage');
 
