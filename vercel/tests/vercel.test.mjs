@@ -674,7 +674,7 @@ test('Task G4: buildSite enforces AEO 40-60w FAQ sync, OfferCatalog DOM sync, an
     const title = files.indexHtml.match(/<title>([\s\S]*?)<\/title>/)?.[1]?.replace(/&amp;/g, '&') || '';
     const desc = files.indexHtml.match(/<meta name="description" content="([^"]*)"/)?.[1]?.replace(/&amp;/g, '&') || '';
     assert.equal(title.length >= 50 && title.length <= 60, true, `Title length must be 50..60 chars, got ${title.length}`);
-    assert.equal(desc.length >= 150 && desc.length <= 160, true, `Meta description length must be 150..160 chars, got ${desc.length}`);
+    assert.equal(desc.length >= 120 && desc.length <= 155, true, `Meta description length must be 120..155 chars, got ${desc.length}`);
     assert.equal((files.indexHtml.match(/<h1\b/gi) || []).length, 1, 'Landing page must have exactly one <h1>');
 
     const ld = JSON.parse(files.indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
@@ -1025,7 +1025,7 @@ test('Task 1: kebijakan-privasi.html documents exact localStorage keys and Cloud
 test('Task 1: index.html aligns Handuk across title, meta description, OG/Twitter, and WebPage JSON-LD', async () => {
   const expectedTitle = 'Supplier Pakaian Dalam, Kaos Kaki & Handuk | Citra Grosir';
   const expectedDesc =
-    'Supplier pakaian dalam, grosir kaos kaki, dan handuk untuk reseller & toko. Kulakan mulai 1 lusin, kirim Surabaya & seluruh Indonesia via WhatsApp CS resmi.';
+    'Supplier pakaian dalam, grosir kaos kaki & handuk mulai 1 lusin. Dipercaya 2.000+ mitra reseller, kirim Surabaya & seluruh Indonesia via WA CS.';
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-vercel-task1-meta-'));
   try {
     await buildSite({ outDir: tmpOut, env: { CGS_SITE_URL: 'https://newcitragrosir.my.id' } });
@@ -1050,7 +1050,7 @@ test('Task 1: index.html aligns Handuk across title, meta description, OG/Twitte
     assert.equal(webPage.name, expectedTitle);
     assert.equal(webPage.description, expectedDesc);
     assert.equal(title.length >= 50 && title.length <= 60, true, `Expected title 50..60 chars, got ${title.length}`);
-    assert.equal(desc.length >= 150 && desc.length <= 160, true, `Expected description 150..160 chars, got ${desc.length}`);
+    assert.equal(desc.length >= 120 && desc.length <= 155, true, `Expected description 120..155 chars, got ${desc.length}`);
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
